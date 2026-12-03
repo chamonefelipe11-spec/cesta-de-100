@@ -214,6 +214,7 @@ ul.trofeus{list-style:none;padding:0;margin:6px 0 14px}ul.trofeus li{padding:6px
 ol.idolos{padding:0;list-style:none}ol.idolos li{display:flex;align-items:center;gap:8px;padding:5px 0}ol.idolos li span{flex:1}
 .trcols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:10px 0}.trj{display:flex;align-items:center;gap:6px;padding:4px 0;font-size:13px;cursor:pointer}.trj span{flex:1}.trj small{color:#7a6a58}
 @media(max-width:640px){.trcols{grid-template-columns:1fr}}
+.tabsconta{margin-bottom:14px}
 </style><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#e2621b"><link rel="apple-touch-icon" href="icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
@@ -1220,16 +1221,24 @@ async function api(db,acao,d,agora){
   const meuTime=(times,c)=>{ const t=times.find(t=>t.conta_id===c.id); if(!t) erro('Você não tem time neste mundo.'); return t };
   switch(acao){
     case 'registrar': {
-      const nome=String(d.nome||'').trim().slice(0,20), pin=String(d.pin||'');
-      if(normN(nome).length<3) erro('O nome precisa de pelo menos 3 letras.');
-      if(!/^\d{4,8}$/.test(pin)) erro('O PIN tem de 4 a 8 números.');
-      if(await db.contaPorNome(normN(nome))) erro('Esse nome de técnico já existe. Entre com ele ou escolha outro.');
-      const salt=uid(), c={id:uid(),nome,nome_norm:normN(nome),salt,pin_hash:await hashPin(pin,salt),criado:agora};
+      const nome=String(d.nome||'').trim().replace(/\s+/g,' ').slice(0,30), email=String(d.email||'').trim().toLowerCase();
+      const tel=String(d.telefone||'').replace(/\D/g,''), senha=String(d.senha||'');
+      if(normN(nome).length<3) erro('Escreva seu nome (pelo menos 3 letras).');
+      if(email.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) erro('E-mail inválido.');
+      if(tel.length<10||tel.length>13) erro('Telefone inválido. Use DDD e número, por exemplo (31) 99999-9999.');
+      if(senha.length<8) erro('A senha precisa ter pelo menos 8 caracteres.');
+      if(senha.length>72) erro('Senha longa demais.');
+      if(!/[A-Za-z]/.test(senha)||!/\d/.test(senha)) erro('Use letras e números na senha.');
+      if(senha!==String(d.senha2||'')) erro('As senhas não conferem.');
+      if(await db.contaPorEmail(email)) erro('Já existe uma conta com esse e-mail. Entre com ele.');
+      const salt=uid(), c={id:uid(),nome,nome_norm:normN(nome),email,telefone:tel,salt,pin_hash:await hashPin(senha,salt),criado:agora};
       await db.criarConta(c); const token=uid()+uid(); await db.criarSessao(token,c.id,agora);
       return {token,conta:{id:c.id,nome:c.nome}};
     }
     case 'login': {
-      const c=await db.contaPorNome(normN(d.nome)); if(!c || await hashPin(String(d.pin||''),c.salt)!==c.pin_hash) erro('Nome ou PIN errado.');
+      const email=String(d.email||'').trim().toLowerCase(), c=email&&await db.contaPorEmail(email);
+      const h=await hashPin(String(d.senha||''),c?c.salt:'x');
+      if(!c||h!==c.pin_hash) erro('E-mail ou senha errados.');
       const token=uid()+uid(); await db.criarSessao(token,c.id,agora); return {token,conta:{id:c.id,nome:c.nome}};
     }
     case 'eu': { const c=await auth(); const ts=await db.timesDaConta(c.id); const ms=[];
@@ -2188,6 +2197,7 @@ function dbLocal(){
   let tS=null; const salva=()=>{ clearTimeout(tS); tS=setTimeout(()=>{ try{ localStorage.setItem(K,JSON.stringify(D)) }catch(e){} },400) }, cl=x=>JSON.parse(JSON.stringify(x));
   return { _D:D,
     async contaPorNome(n){ return cl(Object.values(D.contas).find(c=>c.nome_norm===n)||null) },
+    async contaPorEmail(e){ return cl(Object.values(D.contas).find(c=>c.email===e)||null) },
     async criarConta(c){ D.contas[c.id]=cl(c); salva() }, async criarSessao(tk,id){ D.sess[tk]=id; salva() },
     async contaPorToken(tk){ const id=D.sess[tk]; return id&&D.contas[id]?cl(D.contas[id]):null },
     async mundo(id){ return D.mundos[id]?cl(D.mundos[id]):null }, async mundoPorCodigo(c){ return cl(Object.values(D.mundos).find(m=>m.codigo===c)||null) },
@@ -2265,10 +2275,20 @@ function telaCarreira(){
 }
 function telaCarLogin(){
   return `<section class="band"><div class="cgrid"><div><h2>Entre ou crie sua conta</h2>
-  <p>A conta guarda suas franquias. Use o mesmo nome e PIN em qualquer aparelho.</p>
-  <form class="form" id="fLogin"><label>Nome de técnico<input name="nome" maxlength="20" value="${esc(ME.nome)}" autocomplete="username" required></label>
-  <label>PIN (4 a 8 números)<input name="pin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" type="password" autocomplete="current-password" required></label>
-  <div class="row"><button class="btn" data-a="carLogin" type="button">Entrar</button><button class="btn ghost" data-a="carRegistrar" type="button">Criar conta</button></div></form></div>
+  <p>A conta guarda suas franquias, títulos e histórico. Entre com o mesmo e-mail e senha em qualquer aparelho.</p>
+  <div class="seg tabsconta"><button class="${car.cadastro?'':'on'}" data-a="carModo" data-v="entrar" type="button"><b>Já tenho conta</b></button><button class="${car.cadastro?'on':''}" data-a="carModo" data-v="criar" type="button"><b>Criar conta</b></button></div>
+  ${car.cadastro?`<form class="form" id="fConta" onsubmit="return false">
+    <label>Nome (aparece como técnico)<input name="nome" maxlength="30" value="${esc(car.rasc?.nome??ME.nome)}" autocomplete="name" required></label>
+    <label>E-mail<input name="email" type="email" maxlength="120" value="${esc(car.rasc?.email||'')}" autocomplete="email" required></label>
+    <label>Telefone (com DDD)<input name="telefone" type="tel" inputmode="tel" maxlength="20" placeholder="(31) 99999-9999" value="${esc(car.rasc?.telefone||'')}" autocomplete="tel" required></label>
+    <label>Senha (8 ou mais, com letras e números)<input name="senha" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></label>
+    <label>Confirmar senha<input name="senha2" type="password" minlength="8" maxlength="72" autocomplete="new-password" required></label>
+    <div class="row"><button class="btn" data-a="carRegistrar" type="button">Criar conta</button></div>
+    <p class="mut">Seu e-mail e telefone não aparecem para os outros jogadores.</p></form>`
+  :`<form class="form" id="fLogin" onsubmit="return false">
+    <label>E-mail<input name="email" type="email" maxlength="120" value="${esc(car.rasc?.email||'')}" autocomplete="username" required></label>
+    <label>Senha<input name="senha" type="password" maxlength="72" autocomplete="current-password" required></label>
+    <div class="row"><button class="btn" data-a="carLogin" type="button">Entrar</button></div></form>`}</div>
   <aside class="resumo"><h3>Como funciona</h3><ul class="lista"><li>Cada mundo tem três divisões: G League, Euroliga e NBA.</li><li>Você assume uma franquia na divisão de baixo, com o elenco que ela já tem e algum dinheiro.</li><li>As rodadas rodam sozinhas no servidor, no ritmo que o criador do mundo escolheu. Não precisa estar online.</li><li>Os 2 primeiros sobem e os 2 últimos caem. Vitória dá dinheiro; campeão ganha bônus.</li><li>No mercado você contrata jogadores livres ou compra dos times dos bots. Jogadores evoluem ou caem a cada temporada.</li></ul></aside></div></section>`;
 }
 function telaCarMundos(){
@@ -2406,7 +2426,10 @@ function carForm(id){ const f=document.getElementById(id); return f?Object.fromE
 function carAcao(a,b){
   const v=b.dataset.v;
   if(onlineAcao(a,b)) return true;
-  if(a==='carLogin'||a==='carRegistrar'){ const f=carForm('fLogin'); carFaz(async()=>{ const r=await capi(a==='carLogin'?'login':'registrar',{nome:f.nome,pin:f.pin}); car.token=r.token; ls.set('cesta_car_token',r.token); ME.nome=r.conta.nome; ls.set('cesta_nome',ME.nome); await carEu(); await carPublicos(); setTimeout(()=>abrirHome('online'),0) }); return true }
+  if(a==='carModo'){ car.cadastro=v==='criar'; car.erro=''; render(); return true }
+  if(a==='carLogin'||a==='carRegistrar'){ const f=carForm(a==='carLogin'?'fLogin':'fConta'); car.rasc={nome:f.nome,email:f.email,telefone:f.telefone};
+    if(a==='carRegistrar'&&f.senha!==f.senha2){ car.erro='As senhas não conferem.'; render(); return true }
+    carFaz(async()=>{ const r=await capi(a==='carLogin'?'login':'registrar',a==='carLogin'?{email:f.email,senha:f.senha}:{nome:f.nome,email:f.email,telefone:f.telefone,senha:f.senha,senha2:f.senha2}); car.token=r.token; ls.set('cesta_car_token',r.token); ME.nome=r.conta.nome; ls.set('cesta_nome',ME.nome); await carEu(); await carPublicos(); setTimeout(()=>abrirHome('online'),0) }); return true }
   if(a==='carSair'){ car.token=''; car.conta=null; car.mundos=null; car.mundo=null; car.d=null; ls.set('cesta_car_token',''); render(); return true }
   if(a==='carCriar'){ const f=carForm('fCriar'); carFaz(async()=>{ const r=await capi('criarMundo',{nome:f.nome,ritmo:+f.ritmo,publico:!!f.publico}); car.entrandoCod=r.mundo.codigo; await carPublicos() },'Mundo criado. Agora dê nome à sua franquia e assuma um time.'); return true }
   if(a==='carEntrarPub'){ car.entrandoCod=v; render(); setTimeout(()=>{ const i=document.querySelector('#fEntrar [name=nomeTime]'); i&&i.focus() },0); return true }
@@ -3037,7 +3060,7 @@ document.addEventListener('pointerdown',e=>{
   sel=null; render();
 });
 document.addEventListener('keydown',e=>{
-  if(e.target.matches('input')){ if(e.key==='Enter'){ if(e.target.id==='cod') document.querySelector('[data-a=entrar]').click() } return }
+  if(e.target.matches('input')){ if(e.key==='Enter'){ if(e.target.id==='cod') document.querySelector('[data-a=entrar]').click(); const f=e.target.closest('form'); if(f&&f.id==='fLogin') document.querySelector('[data-a=carLogin]').click(); if(f&&f.id==='fConta') document.querySelector('[data-a=carRegistrar]').click() } return }
   if(e.key==='Escape' && sel){ sel=null; render(); return }
   if(!S||(S.fase!=='leilao'&&S.fase!=='flash')) return;
   const mapa={'1':0,'2':1,'3':2,'t':3,'T':3,'p':4,'P':4}; const i=mapa[e.key]; if(i===undefined) return;

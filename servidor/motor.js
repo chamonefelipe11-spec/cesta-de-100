@@ -997,16 +997,24 @@ async function api(db,acao,d,agora){
   const meuTime=(times,c)=>{ const t=times.find(t=>t.conta_id===c.id); if(!t) erro('Você não tem time neste mundo.'); return t };
   switch(acao){
     case 'registrar': {
-      const nome=String(d.nome||'').trim().slice(0,20), pin=String(d.pin||'');
-      if(normN(nome).length<3) erro('O nome precisa de pelo menos 3 letras.');
-      if(!/^\d{4,8}$/.test(pin)) erro('O PIN tem de 4 a 8 números.');
-      if(await db.contaPorNome(normN(nome))) erro('Esse nome de técnico já existe. Entre com ele ou escolha outro.');
-      const salt=uid(), c={id:uid(),nome,nome_norm:normN(nome),salt,pin_hash:await hashPin(pin,salt),criado:agora};
+      const nome=String(d.nome||'').trim().replace(/\s+/g,' ').slice(0,30), email=String(d.email||'').trim().toLowerCase();
+      const tel=String(d.telefone||'').replace(/\D/g,''), senha=String(d.senha||'');
+      if(normN(nome).length<3) erro('Escreva seu nome (pelo menos 3 letras).');
+      if(email.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) erro('E-mail inválido.');
+      if(tel.length<10||tel.length>13) erro('Telefone inválido. Use DDD e número, por exemplo (31) 99999-9999.');
+      if(senha.length<8) erro('A senha precisa ter pelo menos 8 caracteres.');
+      if(senha.length>72) erro('Senha longa demais.');
+      if(!/[A-Za-z]/.test(senha)||!/\d/.test(senha)) erro('Use letras e números na senha.');
+      if(senha!==String(d.senha2||'')) erro('As senhas não conferem.');
+      if(await db.contaPorEmail(email)) erro('Já existe uma conta com esse e-mail. Entre com ele.');
+      const salt=uid(), c={id:uid(),nome,nome_norm:normN(nome),email,telefone:tel,salt,pin_hash:await hashPin(senha,salt),criado:agora};
       await db.criarConta(c); const token=uid()+uid(); await db.criarSessao(token,c.id,agora);
       return {token,conta:{id:c.id,nome:c.nome}};
     }
     case 'login': {
-      const c=await db.contaPorNome(normN(d.nome)); if(!c || await hashPin(String(d.pin||''),c.salt)!==c.pin_hash) erro('Nome ou PIN errado.');
+      const email=String(d.email||'').trim().toLowerCase(), c=email&&await db.contaPorEmail(email);
+      const h=await hashPin(String(d.senha||''),c?c.salt:'x');
+      if(!c||h!==c.pin_hash) erro('E-mail ou senha errados.');
       const token=uid()+uid(); await db.criarSessao(token,c.id,agora); return {token,conta:{id:c.id,nome:c.nome}};
     }
     case 'eu': { const c=await auth(); const ts=await db.timesDaConta(c.id); const ms=[];
