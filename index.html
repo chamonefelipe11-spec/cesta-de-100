@@ -189,6 +189,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:14px 0 0}dt{c
 .qbola{fill:#e8742a;stroke:#3a1a08;stroke-width:.15}.qsom{fill:#0005}
 .qpop{font:800 2.6px system-ui,sans-serif;fill:#fff;stroke:#1b1208;stroke-width:.35;paint-order:stroke;text-anchor:middle}
 .admin .row{flex-wrap:wrap;gap:8px}.admgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:10px 0}.admf{display:flex;align-items:center;gap:8px;font-size:13px}.admf span{flex:1}
+.saguao details.regras{margin:18px 0;padding:14px 16px;border:1px solid var(--line,#0002);border-radius:12px}.saguao details.regras summary{display:flex;align-items:baseline;gap:10px;cursor:pointer;list-style:none}.saguao details.regras summary h3{margin:0}.saguao details.regras h4{margin:12px 0 6px;font-size:13px}.saguao dl.regras{margin:8px 0}
 </style></head>
 <body>
 <header><b>CESTA <span>DE 100</span></b><small>leilão de NBA com os amigos</small></header>
@@ -851,7 +852,7 @@ function posse(S,g){
 }
 function tickCamp(S,now){
   const C=S.camp;
-  if(C.entre){ if(now>=C.entre.fim || S.tecs.every(t=>t.ok)){ C.entre=null; S.tecs.forEach(t=>promover(t)); prepararRodada(S); C.pausa=now+4000; return true } return false }
+  if(C.entre){ const vivos=new Set(proximos(S).flat()); if(now>=C.entre.fim || S.tecs.filter(t=>vivos.has(t.id)).every(t=>t.ok)){ C.entre=null; S.tecs.forEach(t=>promover(t)); prepararRodada(S); C.pausa=now+4000; return true } return false }
   if(now<C.pausa) return false;
   const gseg=2880/((DUR[S.cfg.dur]||150)*4), inter=INTERVALO[S.cfg.dur]||6000;
   let mudou=false;
@@ -1570,9 +1571,9 @@ function hostAcao(fn){ if(!host) return; fn(S); publicar() }
 const novoCodigo=()=>Array.from({length:6},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join('');
 async function criarSala(cfg){
   const code=novoCodigo();
-  S={codigo:code,v:0,hostId:ME.id,liga:cfg.liga,fase:'saguao',cfg:{vagas:cfg.treino?cfg.bots+1:cfg.vagas,porTec:cfg.porTec,formato:cfg.formato,ovr:cfg.ovr,publica:cfg.publica,treino:cfg.treino,elenco:cfg.elenco,dur:cfg.dur},tecs:[novoTec(ME.id,ME.nome,false)],leilao:null,esc:null,camp:null};
+  S={codigo:code,v:0,hostId:ME.id,liga:cfg.liga,fase:'saguao',cfg:{vagas:VAGAS,porTec:cfg.porTec,formato:cfg.formato,ovr:cfg.ovr,publica:cfg.publica,treino:cfg.treino,elenco:cfg.elenco,dur:cfg.dur},tecs:[novoTec(ME.id,ME.nome,false)],leilao:null,esc:null,camp:null};
   S.tecs[0].pronto=true; S.tecs[0].time=Object.keys(TIMES)[Math.floor(Math.random()*30)];
-  if(cfg.treino){ for(let i=0;i<cfg.bots;i++) addBot(S) }
+  if(cfg.treino){ for(let i=1;i<VAGAS;i++) addBot(S) }
   else { net=conectar(code); try{ await net.ready }catch(e){ erroHome='Não consegui conectar ao servidor online. Tente o treino contra bots.'; net=null; S=null; view='home'; return render() } }
   view='sala'; virarHost(); publicar(); salvar();
   if(!cfg.treino) trocarUrl('?sala='+code+(LOCAL?'&local=1&eu='+qs.get('eu'):''));
@@ -1731,7 +1732,7 @@ function notaSVG(){
   <circle cx="210" cy="104" r="58" fill="#e9f3df" opacity=".18"/></g>
   <g><circle cx="214" cy="100" r="54" fill="url(#bg2)"/><g fill="none" stroke="#3a1606" stroke-width="3"><path d="M160 100 H268"/><path d="M214 46 V154"/><path d="M176 62 Q204 100 176 138"/><path d="M252 62 Q224 100 252 138"/></g><ellipse cx="196" cy="78" rx="16" ry="9" fill="#fff" opacity=".25"/></g></svg>`;
 }
-const LIM={vagas:[2,12],bots:[1,11]}; const limPor=c=>c.elenco>5?[11,18]:[5,12];
+const VAGAS=8; const LIM={vagas:[2,12],bots:[1,11]}; const limPor=c=>c.elenco>5?[11,18]:[5,12];
 function telaCriar(){
   const c=criarCfg, seg=(k,ops)=>`<div class="seg">${ops.map(([v,t,d])=>`<button class="${c[k]===v?'on':''}" data-a="cfg" data-k="${k}" data-v="${v}"><b>${t}</b>${d?`<small>${d}</small>`:''}</button>`).join('')}</div>`;
   const step=(k,rot)=>`<div class="step"><span>${rot}</span><button data-a="step" data-k="${k}" data-d="-1" aria-label="menos">−</button><b>${c[k]}</b><button data-a="step" data-k="${k}" data-d="1" aria-label="mais">+</button></div>`;
@@ -1769,14 +1770,32 @@ function telaSaguao(){
   return `<section class="band saguao"><div>
     <h1>Prepare sua franquia.</h1>
     ${S.cfg.treino?'':`<div class="convite"><div><span class="mut">Código</span><b class="code big">${esc(S.codigo)}</b></div><button class="btn" data-a="copiar" data-txt="${esc(link)}">${WEB?'Copiar convite':'Copiar código'}</button></div>`}
+    ${regrasSala()}
     <h3>Sua franquia</h3><div class="franq">${Object.entries(TIMES).filter(([k])=>!['SEA','NJN','GLG','EUR'].includes(k)).map(([k,[cid,c1,c2]])=>{const o=ocupados[k];
       return `<button class="fr${o?(o.id===ME.id?' meu':' tomado'):''}" ${o&&o.id!==ME.id?'disabled':''} data-a="time" data-v="${k}" style="--c1:${c1};--c2:${c2}" title="${esc(cid)}"><b>${k}</b><small>${o?esc(o.nome):esc(cid)}</small></button>`}).join('')}</div>
   </div><aside class="resumo"><h3>Técnicos ${S.tecs.length}/${S.cfg.vagas}</h3><ul class="tecs">${S.tecs.map(t=>`<li><i style="background:${corT(t)}"></i><b>${esc(t.nome)}</b>${t.id===ME.id?' <em>você</em>':''}${t.id===S.hostId?' <em>anfitrião</em>':''}${t.bot?' <em>bot</em>':''}<span class="${t.pronto||t.id===S.hostId?'ok':'mut'}">${t.pronto||t.id===S.hostId?'pronto':'aguardando'}</span>${host&&t.id!==ME.id?`<button class="x" data-a="rm" data-id="${esc(t.id)}" aria-label="Remover">×</button>`:''}</li>`).join('')}</ul>
-    ${host&&S.tecs.length<S.cfg.vagas?'<button class="btn ghost" data-a="bot">+ Adicionar bot</button>':''}
-    <dl><dt>Elenco</dt><dd>${S.cfg.elenco||5} jogadores</dd><dt>Formato</dt><dd>${FORMATO[S.cfg.formato]}</dd><dt>Partidas</dt><dd>${DURN[S.cfg.dur]||DURN.normal}</dd><dt>Leilão</dt><dd>${S.tecs.length*S.cfg.porTec} lotes de 10 s</dd><dt>Notas</dt><dd>${S.cfg.ovr?'À mostra':'Escondidas'}</dd></dl>
-    ${host?`<button class="btn big" data-a="comecar" ${S.tecs.length<2||!todosProntos?'disabled':''}>Começar leilão</button><p class="mut">${S.tecs.length<2?'Precisa de pelo menos dois técnicos (bots contam).':!todosProntos?'Falta gente confirmar.':'Tudo certo.'}</p>`
+    ${S.tecs.length<S.cfg.vagas?`<p class="mut">${S.cfg.vagas-S.tecs.length} vaga${S.cfg.vagas-S.tecs.length===1?'':'s'} livre${S.cfg.vagas-S.tecs.length===1?'':'s'}. O que sobrar vira bot quando o leilão começar.</p>`:''}
+    ${host&&S.tecs.length<S.cfg.vagas?'<button class="btn ghost" data-a="bot">+ Adicionar bot agora</button>':''}
+    ${host?`<button class="btn big" data-a="comecar" ${!todosProntos?'disabled':''}>Começar leilão</button><p class="mut">${!todosProntos?'Falta gente confirmar.':'Tudo certo.'}</p>`
       : m?`<button class="btn big" data-a="pronto">${m.pronto?'Não estou pronto':'Estou pronto'}</button>`:'<p class="mut">A sala está cheia ou já começou. Você está assistindo.</p>'}
   </aside></section>`;
+}
+function regrasSala(){
+  const c=S.cfg, n=c.vagas, lotes=n*c.porTec;
+  const rods=c.formato==='mm'?Math.ceil(Math.log2(n)):(n%2?n:n-1)+(c.formato==='pcmm'?(n>=4?2:1):0);
+  const minCamp=Math.round(rods*(DUR[c.dur]+(INTERVALO[c.dur]*4.6)/1000+13)/60);
+  const resumo=`<p class="mut">${n} técnicos · leilão de ${lotes} jogadores (uns ${Math.ceil(lotes*9/60)} min) · campeonato de uns ${minCamp} min.</p>`;
+  if(!host) return `<h3>Regras da sala</h3><dl class="regras"><dt>Jogadores</dt><dd>${LIGAS[S.liga].nome}</dd><dt>Elenco</dt><dd>${c.elenco||5} jogadores</dd><dt>Formato</dt><dd>${FORMATO[c.formato]}</dd><dt>Partidas</dt><dd>${DURN[c.dur]||DURN.normal}</dd><dt>Notas</dt><dd>${c.ovr?'À mostra':'Escondidas'}</dd></dl>${resumo}`;
+  const seg=(k,ops,atual)=>`<div class="seg">${ops.map(([v,t,d])=>`<button class="${(atual??c[k])===v?'on':''}" data-a="scfg" data-k="${k}" data-v="${v}"><b>${t}</b>${d?`<small>${d}</small>`:''}</button>`).join('')}</div>`;
+  return `<details class="regras" open><summary><h3>Regras da sala</h3><span class="mut">só você muda; todo mundo vê na hora</span></summary>
+    <h4>Jogadores</h4>${seg('liga',Object.entries(LIGAS).map(([k,L])=>[k,L.nome,L.jog.length+' jogadores']),S.liga)}
+    <h4>Tamanho do elenco</h4>${seg('elenco',[[5,'5 jogadores','só o quinteto'],[11,'11 jogadores','com banco e cansaço']])}
+    <h4>Formato</h4>${seg('formato',[['mm','Playoffs','perdeu, está fora'],['pcmm','Temporada + playoffs','os melhores decidem'],['pc','Temporada regular','todos contra todos']])}
+    <h4>Duração das partidas</h4>${seg('dur',[['rapida','Rápidas','1 min'],['normal','Normais','2,5 min'],['longa','Longas','4 min']])}
+    <h4>Notas</h4>${seg('ovr',[[true,'À mostra','todo mundo vê o overall'],[false,'Escondidas','leilão no olho']])}
+    <h4>Jogadores no leilão por técnico</h4><div class="step"><span>Lotes por técnico</span><button data-a="sstep" data-d="-1" aria-label="menos">−</button><b>${c.porTec}</b><button data-a="sstep" data-d="1" aria-label="mais">+</button></div>
+    ${c.treino?'':`<h4>Visibilidade</h4>${seg('publica',[[true,'Pública','aparece na lista'],[false,'Privada','só com o código']])}`}
+    ${resumo}</details>`;
 }
 function miniElenco(t){
   return `<ul>${POS.map(s=>`<li><span>${s}</span>${t.el[s]?`${esc(curto(J(t.el[s]).nome))} <small>${ovrTxt(J(t.el[s]))}</small>`:'<em>—</em>'}</li>`).join('')}</ul>${t.bmax?`<p class="bmini">Banco ${t.banco.length}/${t.bmax}${t.banco.length?': '+t.banco.map(id=>esc(curto(J(id).nome))).join(', '):''}</p>`:''}`;
@@ -1790,10 +1809,9 @@ function telaLeilao(){
   let estado;
   if(pausa&&L.ult) estado = L.ult.tec?`<div class="vendido"><span>${F?'Ficou com':'Vendido para'}</span><b>${esc(nomeT(L.ult.tec))}</b><em>$${L.ult.preco}</em></div>`:`<div class="vendido none"><b>Ninguém quis</b></div>`;
   else estado = `<div class="preco"><span>${L.lider?'Lance de '+esc(nomeT(L.lider)):'Lance inicial'}</span><b>$${L.lider?L.preco:min}</b></div>`;
-  const prox=L.lotes.slice(L.i+(pausa?0:1),L.i+(pausa?0:1)+6).map(J);
   const num=Math.min(L.i+(pausa?0:1),L.lotes.length);
   return `<section class="band leilao">
-  <div class="lhead"><div><h2>${F?'Leilão-relâmpago · ':''}Jogador ${num} de ${L.lotes.length}</h2>${F?'<p class="mut">Só entra quem ainda tem vaga. Lance começa em $0 e o relógio é de 6 s.</p>':''}</div><div class="prox"><span class="mut">Próximos</span>${prox.map(q=>`<span class="chip">${esc(curto(q.nome))} <small>${q.pos[0]} · ${ovrTxt(q)}</small></span>`).join('')}</div></div>
+  <div class="lhead"><div><h2>${F?'Leilão-relâmpago · ':''}Jogador ${num} de ${L.lotes.length}</h2>${F?'<p class="mut">Só entra quem ainda tem vaga. Lance começa em $0 e o relógio é de 6 s.</p>':''}</div></div>
   <div class="lgrid">
     <div class="meu">${m?`<div class="th"><b>${esc(m.nome)}</b><span class="din">$${m.$}</span></div><p class="mut">${livres(m)?`$${m.$} para ${livres(m)} vaga${livres(m)===1?'':'s'} · pode ir até $${mx}`:'Elenco completo'}</p>${quadra(m.el)}${bancoHTML(m.banco,m.bmax)}`:'<p class="mut">Você está assistindo.</p>'}</div>
     <div class="lote ${pausa?'pausa':''}">
@@ -1886,8 +1904,8 @@ function telaEntre(){
     ${m&&adv?`<div class="cartao vs"><h3>Seu próximo jogo ${casa?'(em casa, leve vantagem)':'(fora de casa)'}</h3><div class="vsg"><div><b>${esc(m.nome)}</b>${quadra(m.el,{clic:true})}${bancoHTML(m.banco,m.bmax,{clic:true})}</div><div><b>${esc(adv.nome)}</b>${quadra(adv.el)}${raioX(adv.el,null,'Raio-X do adversário')}</div></div><p class="mut">Toque em dois jogadores do seu time para trocar.</p></div>`
       : m?`<div class="cartao"><h3>${C.fase==='mm'&&!meuProx?'Seu time foi eliminado':'Seu time folga nesta rodada'}</h3>${quadra(m.el,{clic:true})}${bancoHTML(m.banco,m.bmax,{clic:true})}</div>`:''}
     ${m?`<div class="cartao"><h3>Tática para o próximo jogo</h3>${taticas(m)}${raioX(m.el,m.tat)}${autoBtn(m)}</div>`:''}
-  </div><aside class="resumo">${m?`<button class="btn big" data-a="prontoRodada">${m.ok?'Esperando os outros…':'Pronto para o próximo jogo'}</button>`:''}
-    <ul class="tecs">${S.tecs.map(t=>`<li><i style="background:${corT(t)}"></i><b>${esc(t.nome)}</b><span class="${t.ok?'ok':'mut'}">${t.ok?'pronto':'mexendo no time'}</span></li>`).join('')}</ul>
+  </div><aside class="resumo">${m&&meuProx?`<button class="btn big" data-a="prontoRodada">${m.ok?'Esperando os outros…':'Pronto para o próximo jogo'}</button>`:m?`<p class="mut">${C.fase==='mm'?'Você está fora. A rodada começa sem esperar por você; dá para assistir.':'Você folga nesta rodada.'}</p>`:''}
+    <ul class="tecs">${S.tecs.map(t=>{ const vivo=prox.some(([a,b])=>a===t.id||b===t.id); return `<li><i style="background:${corT(t)}"></i><b>${esc(t.nome)}</b><span class="${vivo&&t.ok?'ok':'mut'}">${!vivo?(C.fase==='mm'?'eliminado':'folga'):t.ok?'pronto':'mexendo no time'}</span></li>` }).join('')}</ul>
     ${C.fase==='pc'||S.cfg.formato!=='mm'?`<h3>Classificação</h3>${tabela()}`:''}
     ${C.fase==='mm'?`<h3>Confrontos</h3><ul class="chave">${prox.map(([a,b])=>`<li>${esc(nomeT(a))} × ${esc(nomeT(b))}</li>`).join('')}</ul>`:''}
     <h3>Cestinhas</h3>${cestinhas()}</aside></div></section>`;
@@ -2510,7 +2528,7 @@ function acao(b){
   const a=b.dataset.a, v=b.dataset.v;
   if(a==='carreira'){ carIniciar(); return }
   if(view==='carreira' && carAcao(a,b)) return;
-  if(a==='criar'||a==='treino'){ if(!pegaNome()) return; criarCfg={liga:b.dataset.liga,formato:'pcmm',vagas:4,porTec:7,bots:3,ovr:true,publica:true,treino:a==='treino',elenco:5,dur:'normal'}; view='criar'; render() }
+  if(a==='criar'||a==='treino'){ if(!pegaNome()) return; criarSala({liga:b.dataset.liga,formato:'mm',porTec:7,ovr:true,publica:true,treino:a==='treino',elenco:5,dur:'normal'}) }
   else if(a==='home'){ clearInterval(car.poll); pararPolls(); view='home'; render(); carregarPublicas() }
   else if(a==='cfg'){ const k=b.dataset.k; criarCfg[k]= v==='true'?true:v==='false'?false:/^\d+$/.test(v)?+v:v;
     if(k==='elenco') criarCfg.porTec=criarCfg.elenco>5?13:7; render() }
@@ -2528,7 +2546,12 @@ function acao(b){
   else if(a==='pronto') act({tipo:'pronto'});
   else if(a==='bot') hostAcao(addBot);
   else if(a==='rm') hostAcao(S=>{S.tecs=S.tecs.filter(t=>t.id!==b.dataset.id)});
-  else if(a==='comecar') hostAcao(S=>iniciarLeilao(S,Date.now()));
+  else if(a==='comecar') hostAcao(S=>{ while(S.tecs.length<S.cfg.vagas) addBot(S); iniciarLeilao(S,Date.now()) });
+  else if(a==='scfg') hostAcao(S=>{ if(S.fase!=='saguao') return; const k=b.dataset.k, val=v==='true'?true:v==='false'?false:/^\d+$/.test(v)?+v:v;
+    if(k==='liga'){ if(LIGAS[val]) S.liga=val; return }
+    if(k==='elenco'&&[5,11].includes(val)){ S.cfg.elenco=val; S.cfg.porTec=val>5?13:7; return }
+    if(k==='formato'&&FORMATO[val]) S.cfg.formato=val; else if(k==='dur'&&DUR[val]) S.cfg.dur=val; else if((k==='ovr'||k==='publica')&&typeof val==='boolean') S.cfg[k]=val });
+  else if(a==='sstep') hostAcao(S=>{ if(S.fase!=='saguao') return; const lim=limPor(S.cfg); S.cfg.porTec=Math.max(lim[0],Math.min(lim[1],S.cfg.porTec+ +b.dataset.d)) });
   else if(a==='lance') act({tipo:'lance',valor:+v});
   else if(a==='passar') act({tipo:'passar'});
   else if(a==='tatica') act({tipo:'tatica',k:b.dataset.k,v});
