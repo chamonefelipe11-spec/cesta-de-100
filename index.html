@@ -1557,7 +1557,7 @@ async function posJogo(db,p,agora){
       const W=times.find(x=>x.id===(va?A:B).time_id), L=times.find(x=>x.id===(va?B:A).time_id); if(!W||!L) return {salvar:[]};
       const h=hojeBRT(agora), dia=`${h.y}-${h.m}-${h.d}`; if(!W.amDia||W.amDia.d!==dia) W.amDia={d:dia,n:0};
       let ganho=0; if(W.amDia.n<AMISTOSOS_PAGOS){ ganho=Math.max(1,Math.round((PREMIO[W.div]||PREMIO[3]).v*.5)); W.caixa+=ganho; W.amDia.n++ }
-      const pl=p.placar||[0,0]; noticia(m,`Amistoso: ${W.nome} venceu o ${L.nome} por ${Math.max(...pl)} a ${Math.min(...pl)}${ganho?` e levou $${ganho}`:''}.`,agora);
+      const pl=p.placar||[0,0]; noticia(m,`Amistoso: ${W.nome} venceu o ${L.nome} por ${Math.max(...pl)} a ${Math.min(...pl)}${ganho?` e levou $${ganho}`:''}.`,Math.max(agora,p.fimEm||0)); // só aparece quando o jogo acaba na tela
       return {salvar:[W]} }) }catch(e){}
     return;
   }
@@ -2475,7 +2475,7 @@ function carFranquia(){
     ${p?`<div class="cartao"><h3>Próximo jogo ${p.casa?'(em casa)':'(fora)'} em ${tempoTxt(m.prox-carNow())}</h3><div class="vsg"><div><b>${esc(meu.nome)}</b>${quadra(meu.el)}</div><div><b>${esc(p.adv.nome)}</b> <small class="mut">${esc(p.adv.tecnico||'')}</small>${quadra(p.adv.el)}${raioX(p.adv.el,null,'Raio-X do adversário')}</div></div>
       <div class="row"><button class="btn" data-a="carAba" data-v="elenco">Ajustar escalação e tática</button></div></div>`:`<div class="cartao"><h3>${m.rodada>=ROD_TEMP?'Temporada encerrada. Aproveite a janela para reforçar o time.':'Sem jogo nesta rodada.'}</h3></div>`}
     <h3>Seus jogos na temporada</h3>${meus.length?meus.map((j,i)=>jogoCard(j,i===0)).join(''):'<p class="mut">Nenhum jogo ainda.</p>'}
-  </div><aside class="resumo"><h3>${DIVN[meu.div]}</h3>${tabelaDiv(meu.div,true)}${raioX(meu.el,meu.tat)}<h3>Últimas notícias</h3><ul class="news">${m.noticias.slice(0,6).map(n=>`<li>${esc(n.txt)}</li>`).join('')}</ul></aside></div>`;
+  </div><aside class="resumo"><h3>${DIVN[meu.div]}</h3>${tabelaDiv(meu.div,true)}${raioX(meu.el,meu.tat)}<h3>Últimas notícias</h3><ul class="news">${m.noticias.filter(x=>x.t<=carNow()).slice(0,6).map(n=>`<li>${esc(n.txt)}</li>`).join('')}</ul></aside></div>`;
 }
 // ===== Troféus e histórico =====
 function carTrofeus(){
@@ -2497,11 +2497,11 @@ function carAmistosos(){
   const d=car.d, m=d.mundo, meu=carMeu(), n=carNow();
   const outros=d.times.filter(x=>!x.bot&&x.conta_id&&x.id!==meu.id);
   const L=car.amL; const ganho=Math.max(1,Math.round(({1:6,2:4,3:3}[meu.div]||3)*.5));
-  const linha=p=>{ const souA=p.a.time_id===meu.id, adv=souA?p.b:p.a, conv=!p.aceito&&!p.fim, ao=!p.fim&&n>=p.inicio, venci=p.fim&&p.vencedor&&((p.vencedor==='a')===souA);
-    const st=p.status==='recusada'?'recusado':p.status==='expirada'?'ninguém respondeu':conv?(souA?(p.agora?'esperando ele aceitar':'esperando resposta'):(p.agora?'quer jogar agora':'te desafiou')):p.fim&&p.placar?`${venci?'vitória':'derrota'} ${souA?p.placar[0]:p.placar[1]} a ${souA?p.placar[1]:p.placar[0]}`:ao?'ao vivo':`${dataHora(p.inicio)}`;
+  const linha=p=>{ const souA=p.a.time_id===meu.id, adv=souA?p.b:p.a, conv=!p.aceito&&!p.fim, passando=p.fim&&p.placar&&n<(p.fimEm||0), ao=(!p.fim&&n>=p.inicio)||passando, venci=p.fim&&p.vencedor&&((p.vencedor==='a')===souA);
+    const st=p.status==='recusada'?'recusado':p.status==='expirada'?'ninguém respondeu':conv?(souA?(p.agora?'esperando ele aceitar':'esperando resposta'):(p.agora?'quer jogar agora':'te desafiou')):passando?'ao vivo':p.fim&&p.placar?`${venci?'vitória':'derrota'} ${souA?p.placar[0]:p.placar[1]} a ${souA?p.placar[1]:p.placar[0]}`:ao?'ao vivo':`${dataHora(p.inicio)}`;
     const bt=conv&&!souA?`<div class="row"><button class="btn sm" data-a="amAceitar" data-v="${esc(p.id)}">Aceitar</button><button class="btn ghost sm" data-a="amRecusar" data-v="${esc(p.id)}">Recusar</button></div>`
       :p.aceito&&(!p.fim||n<(p.fimEm||0))?`<button class="btn sm" data-a="amVer" data-v="${esc(p.id)}">${ao?'Assistir e mexer':'Acertar o time'}</button>`:'';
-    return `<div class="pline${ao&&!p.fim?' live':''}"><div><span class="mut">Amistoso</span><b><i style="background:${esc(adv.cor1)}"></i>${esc(adv.nome)}</b><small>${esc(adv.tecnico||'')}</small></div><span class="pst">${st}</span>${bt}</div>` };
+    return `<div class="pline${ao?' live':''}"><div><span class="mut">Amistoso</span><b><i style="background:${esc(adv.cor1)}"></i>${esc(adv.nome)}</b><small>${esc(adv.tecnico||'')}</small></div><span class="pst">${st}</span>${bt}</div>` };
   const meus=(L||[]).slice().sort((a,b)=>(a.fim-b.fim)||(b.inicio-a.inicio));
   return `<div class="cgrid2"><div>
     <h3>Seus amistosos</h3>${L==null?'<p class="mut">Carregando…</p>':meus.length?meus.slice(0,15).map(linha).join(''):'<p class="mut">Nenhum amistoso ainda. Desafie alguém aí do lado.</p>'}
@@ -2575,7 +2575,7 @@ function carJogos(){
   if(!rods.length) return '<p class="mut">Nenhum jogo nesta temporada ainda. A primeira rodada acontece no horário mostrado lá em cima.</p>';
   return rods.slice(0,2).map(r=>`<h3>Rodada ${r}</h3>${[1,2,3].map(div=>{ const js=d.jogos.filter(j=>j.rodada===r&&j.div===div); return js.length?`<h4>${DIVN[div]}</h4>${js.map(j=>jogoCard(j,false)).join('')}`:'' }).join('')}`).join('');
 }
-function carNoticias(){ return `<ul class="news grande">${car.d.mundo.noticias.map(n=>`<li><small>${new Date(n.t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</small> ${esc(n.txt)}</li>`).join('')}</ul>` }
+function carNoticias(){ return `<ul class="news grande">${car.d.mundo.noticias.filter(x=>x.t<=carNow()).map(n=>`<li><small>${new Date(n.t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</small> ${esc(n.txt)}</li>`).join('')}</ul>` }
 
 function carForm(id){ const f=document.getElementById(id); return f?Object.fromEntries(new FormData(f).entries()):{} }
 function carAcao(a,b){
