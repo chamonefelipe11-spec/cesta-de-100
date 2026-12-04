@@ -2548,18 +2548,18 @@ function telaSaguao(){
     <h3>Sua franquia</h3><div class="franq">${Object.entries(TIMES).filter(([k])=>!['SEA','NJN','GLG','EUR'].includes(k)).map(([k,[cid,c1,c2]])=>{const o=ocupados[k];
       return `<button class="fr${o?(o.id===ME.id?' meu':' tomado'):''}" ${o&&o.id!==ME.id?'disabled':''} data-a="time" data-v="${k}" style="--c1:${c1};--c2:${c2}" title="${esc(cid)}"><b>${k}</b><small>${o?esc(o.nome):esc(cid)}</small></button>`}).join('')}</div>
   </div><aside class="resumo"><h3>Técnicos ${S.tecs.length}/${S.cfg.vagas}</h3><ul class="tecs">${S.tecs.map(t=>`<li><i style="background:${corT(t)}"></i><b>${esc(t.nome)}</b>${t.id===ME.id?' <em>você</em>':''}${t.id===S.hostId?' <em>anfitrião</em>':''}${t.bot?' <em>bot</em>':''}<span class="${t.pronto||t.id===S.hostId?'ok':'mut'}">${t.pronto||t.id===S.hostId?'pronto':'aguardando'}</span>${host&&t.id!==ME.id?`<button class="x" data-a="rm" data-id="${esc(t.id)}" aria-label="Remover">×</button>`:''}</li>`).join('')}</ul>
-    <p class="mut">Cabem até ${S.cfg.vagas} técnicos.${S.tecs.length<MIN_TIMES?` Se tiver menos de ${MIN_TIMES} quando o leilão começar, o jogo completa com bots.`:''}</p>
+    <p class="mut">Cabem até ${S.cfg.vagas} técnicos. Joga só quem estiver na sala; bot só entra se o dono adicionar.</p>
     ${host&&S.tecs.length<S.cfg.vagas?'<button class="btn ghost" data-a="bot">+ Adicionar bot agora</button>':''}
-    ${host?`<button class="btn big" data-a="comecar" ${!todosProntos?'disabled':''}>Começar leilão</button><p class="mut">${!todosProntos?'Falta gente confirmar.':'Tudo certo.'}</p>`
+    ${host?`<button class="btn big" data-a="comecar" ${!todosProntos||S.tecs.length<2?'disabled':''}>Começar leilão</button><p class="mut">${S.tecs.length<2?'Precisa de pelo menos 2 times. Chame alguém ou adicione um bot.':!todosProntos?'Falta gente confirmar.':'Tudo certo.'}</p>`
       : m?`<button class="btn big" data-a="pronto">${m.pronto?'Não estou pronto':'Estou pronto'}</button>`:'<p class="mut">A sala está cheia ou já começou. Você está assistindo.</p>'}
   </aside></section>`;
 }
 function regrasSala(){
-  const c=S.cfg, n=Math.max(S.tecs.length,MIN_TIMES), pool=LIGAS[S.liga].jog.length, cab=Math.floor(pool*.92/n), por=Math.max(Math.min(c.elenco||5,cab),Math.min(c.porTec,cab)), lotes=n*por;
+  const c=S.cfg, n=Math.max(S.tecs.length,2), pool=LIGAS[S.liga].jog.length, cab=Math.floor(pool*.92/n), por=Math.max(Math.min(c.elenco||5,cab),Math.min(c.porTec,cab)), lotes=n*por;
   const rods=c.formato==='mm'?Math.ceil(Math.log2(n)):(n%2?n:n-1)+(c.formato==='pcmm'?(n>=4?2:1):0);
   const minCamp=Math.round(rods*(DUR[c.dur]+(INTERVALO[c.dur]*4.6)/1000+13)/60);
   const falta=n*(c.elenco||5)>pool*.92;
-  const resumo=`<p class="mut">${n} times${S.tecs.length<MIN_TIMES?' (completando com bots)':''} · leilão de ${lotes} jogadores (uns ${Math.ceil(lotes*9/60)} min) · campeonato de uns ${minCamp} min.${por<c.porTec?` Com esse tanto de gente, o leilão cai para ${por} por técnico.`:''}</p>${falta?`<p class="aviso">Não tem jogador para ${n} elencos de ${c.elenco} nessa lista. Troque para Lendas + NBA hoje ou elenco de 5, senão vai sobrar vaga preenchida por reserva.</p>`:''}`;
+  const resumo=`<p class="mut">${n} times · leilão de ${lotes} jogadores (uns ${Math.ceil(lotes*9/60)} min) · campeonato de uns ${minCamp} min.${por<c.porTec?` Com esse tanto de gente, o leilão cai para ${por} por técnico.`:''}</p>${falta?`<p class="aviso">Não tem jogador para ${n} elencos de ${c.elenco} nessa lista. Troque para Lendas + NBA hoje ou elenco de 5, senão vai sobrar vaga preenchida por reserva.</p>`:''}`;
   if(!host) return `<h3>Regras da sala</h3><dl class="regras"><dt>Jogadores</dt><dd>${LIGAS[S.liga].nome}</dd><dt>Elenco</dt><dd>${c.elenco||5} jogadores</dd><dt>Formato</dt><dd>${FORMATO[c.formato]}${c.formato!=='pc'?(c.serie!==false?' · final melhor de 3':' · final em jogo único'):''}</dd><dt>Partidas</dt><dd>${DURN[c.dur]||DURN.normal}</dd><dt>Notas</dt><dd>${c.ovr?'À mostra':'Escondidas'}</dd></dl>${resumo}`;
   const seg=(k,ops,atual)=>`<div class="seg">${ops.map(([v,t,d])=>`<button class="${(atual??c[k])===v?'on':''}" data-a="scfg" data-k="${k}" data-v="${v}"><b>${t}</b>${d?`<small>${d}</small>`:''}</button>`).join('')}</div>`;
   return `<details class="regras" open><summary><h3>Regras da sala</h3><span class="mut">só você muda; todo mundo vê na hora</span></summary>
@@ -3842,7 +3842,7 @@ function acao(b){
   else if(a==='pronto') act({tipo:'pronto'});
   else if(a==='bot') hostAcao(addBot);
   else if(a==='rm') hostAcao(S=>{S.tecs=S.tecs.filter(t=>t.id!==b.dataset.id)});
-  else if(a==='comecar') hostAcao(S=>{ while(S.tecs.length<MIN_TIMES) addBot(S); const cab=Math.floor(LIGAS[S.liga].jog.length*.92/S.tecs.length); S.cfg.porTec=Math.max(Math.min(S.cfg.elenco||5,cab),Math.min(S.cfg.porTec,cab)); iniciarLeilao(S,Date.now()) });
+  else if(a==='comecar') hostAcao(S=>{ if(S.tecs.length<2) return; const cab=Math.floor(LIGAS[S.liga].jog.length*.92/S.tecs.length); S.cfg.porTec=Math.max(Math.min(S.cfg.elenco||5,cab),Math.min(S.cfg.porTec,cab)); iniciarLeilao(S,Date.now()) });
   else if(a==='scfg') hostAcao(S=>{ if(S.fase!=='saguao') return; const k=b.dataset.k, val=v==='true'?true:v==='false'?false:/^\d+$/.test(v)?+v:v;
     if(k==='liga'){ if(LIGAS[val]) S.liga=val; return }
     if(k==='elenco'&&[5,11].includes(val)){ S.cfg.elenco=val; S.cfg.porTec=val>5?13:7; return }
