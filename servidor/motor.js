@@ -1620,7 +1620,7 @@ async function apiOnline(db,acao,d,agora){
     }
     case 'pushSair': { if(d.endpoint) await db.apagarPush(String(d.endpoint)); return {ok:true} }
     case 'pushTeste': { const c=await auth(); await avisar(db,[c.id],'Avisos ligados 🏀','É assim que vai chegar o aviso dos seus jogos.','./?carreira'); return {ok:true} }
-    case 'tick': { await processarOnline(db,agora); await avisosDeInicio(db,agora); return {ok:true} }
+    case 'tick': { await processarOnline(db,agora); await avisosDeInicio(db,agora); if(db.kvGet){ try{ await processarCartola(db,agora) }catch(e){ console.error('cartola',e) } } return {ok:true} }
     case 'procurar': {
       const c=await auth(), modo=d.modo==='ranqueada'?'ranqueada':'amistosa', t=await meuTimeId(c,d.time);
       if((t.elenco||[]).length<5) erro('Sua franquia precisa de pelo menos 5 jogadores.');
@@ -1665,10 +1665,191 @@ async function apiOnline(db,acao,d,agora){
   }
   return null;
 }
-async function apiTudo(db,acao,d,agora){ d=d||{}; const r=await apiOnline(db,acao,d,agora); if(r!==null) return r;
+async function apiTudo(db,acao,d,agora){ d=d||{}; if(db.kvGet){ const rc=await apiCartola(db,acao,d,agora); if(rc!==null) return rc }
+  const r=await apiOnline(db,acao,d,agora); if(r!==null) return r;
   const x=await api(db,acao,d,agora);
   if(x&&x.avisar){ await avisar(db,[x.avisar],x.titulo,x.texto,'./?carreira'); delete x.avisar; delete x.titulo; delete x.texto }
   if(x&&x.salvar) delete x.salvar;
   return x }
+
+// ===== Cartola NBA: escalação com jogadores reais, pontos das estatísticas dos jogos de verdade =====
+// Rodada = semana da NBA (segunda a domingo, data do jogo no horário dos EUA). A escalação da rodada trava segunda às 12h de Brasília.
+let _cartCache={t:0,lista:null};
+const CART={orc:50,lockH:15,inicio:'2026-10-20',vagas:{G:2,F:2,C:1},cap:1.5,porTick:24,intervalo:3*60000};
+const CART_POSN={G:'Armador/ala-armador',F:'Ala/ala-pivô',C:'Pivô'};
+const r1=x=>Math.round(x*10)/10;
+const C_DIA=86400000;
+const dataET=t=>new Date(t-6*3600000).toISOString().slice(0,10);
+const diaMais=(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*C_DIA).toISOString().slice(0,10);
+function segundaDe(d){ const t=Date.parse(d+'T00:00:00Z'), w=(new Date(t).getUTCDay()+6)%7; return new Date(t-w*C_DIA).toISOString().slice(0,10) }
+const lockDe=R=>Date.parse(R+'T00:00:00Z')+CART.lockH*3600000;
+const fimDe=R=>lockDe(R)+7*C_DIA-3*3600000;
+function rodadaAberta(agora){ const R=segundaDe(dataET(agora)); return lockDe(R)>agora?R:diaMais(R,7) }
+const rodadaAtual=agora=>diaMais(rodadaAberta(agora),-7);
+function posCart(p){ const s=String(p||'').toUpperCase(); if(s==='C'||s.startsWith('C')) return 'C'; if(s.includes('F')) return 'F'; return 'G' }
+const precoInicial=media=>Math.max(1.5,r1(media*0.3));
+// pontuação: ponto 1, bola de 3 +0,5, rebote 1,25, assistência 1,5, roubo 2, toco 2, erro -0,5, duplo-duplo +1,5, triplo-duplo +3
+function fpDe(s){ const dd=[s.pts,s.reb,s.ast,s.stl,s.blk].filter(x=>x>=10).length;
+  return r1(s.pts+0.5*s.tp+1.25*s.reb+1.5*s.ast+2*s.stl+2*s.blk-0.5*s.to+(dd>=3?3:dd>=2?1.5:0)) }
+function lerBox(sum){ // devolve [{id,nome,time,pos,s:{...},fp}]
+  const out=[];
+  for(const tm of (sum&&sum.boxscore&&sum.boxscore.players)||[]){
+    const time=tm.team&&tm.team.abbreviation||'';
+    for(const st of tm.statistics||[]){ const k=st.keys||[], ix=n=>k.indexOf(n);
+      for(const a of st.athletes||[]){ if(a.didNotPlay||!a.stats||!a.stats.length) continue;
+        const v=n=>{ const i=ix(n); return i<0?0:(parseInt(String(a.stats[i]).split('-')[0],10)||0) };
+        const min=v('minutes'); if(!min) continue;
+        const s={min,pts:v('points'),reb:v('rebounds'),ast:v('assists'),stl:v('steals'),blk:v('blocks'),to:v('turnovers'),tp:v('threePointFieldGoalsMade-threePointFieldGoalsAttempted')};
+        out.push({id:String(a.athlete.id),nome:a.athlete.displayName,time,pos:posCart(a.athlete.position&&a.athlete.position.abbreviation),s,fp:fpDe(s)}) } }
+  }
+  return out;
+}
+const ESPN='https://site.api.espn.com/apis/site/v2/sports/basketball/nba/';
+
+// ---------- coleta (roda no tick do servidor) ----------
+async function cartolaEstado(db){ return (await db.kvGet('estado','cartola'))||{cursor:CART.inicio,ult:0,fechadas:[],desde:null} }
+async function processarCartola(db,agora,forcar){
+  const E=await cartolaEstado(db);
+  if(!forcar&&agora-E.ult<CART.intervalo) return E;
+  E.ult=agora; if(!E.desde) E.desde=rodadaAberta(agora);
+  const hoje=dataET(agora), ontem=diaMais(hoje,-1);
+  const jog=Object.fromEntries((await db.kvList('jogador')).map(r=>[r.id,r.dados])), mudou=new Set();
+  let orc=CART.porTick;
+  const datas=[...new Set([E.cursor<ontem?E.cursor:null,ontem,hoje].filter(Boolean))];
+  for(const d of datas){
+    let sb; try{ sb=await db.fetchJSON(ESPN+'scoreboard?dates='+d.replace(/-/g,'')) }catch(e){ continue }
+    const evs=(sb&&sb.events)||[]; let pend=0;
+    for(const ev of evs){
+      const fim=ev.status&&ev.status.type&&ev.status.type.completed; if(!fim){ pend++; continue }
+      if(await db.kvGet('jogo',String(ev.id))) continue;
+      if(orc<=0){ pend++; continue } orc--;
+      let sum; try{ sum=await db.fetchJSON(ESPN+'summary?event='+ev.id) }catch(e){ pend++; continue }
+      const L=lerBox(sum); if(!L.length){ pend++; continue }
+      const dET=dataET(Date.parse(ev.date)), R=segundaDe(dET), fp={}, st={};
+      for(const x of L){ fp[x.id]=x.fp; st[x.id]=[x.s.pts,x.s.reb,x.s.ast,x.s.stl,x.s.blk,x.s.min];
+        const p=jog[x.id]||{id:x.id,jogos:0,fpTot:0,preco:null,fixo:false};
+        Object.assign(p,{nome:x.nome,time:x.time,pos:x.pos}); p.jogos++; p.fpTot=r1(p.fpTot+x.fp); if(!p.ult||dET>=p.ult) p.ult=dET;
+        if(!p.fixo) p.preco=precoInicial(p.fpTot/p.jogos);
+        jog[x.id]=p; mudou.add(x.id) }
+      await db.kvPut('jogo',String(ev.id),{id:String(ev.id),data:dET,rodada:R,nome:ev.shortName||ev.name||'',fp,st},R);
+    }
+    if(d===E.cursor&&!pend) E.cursor=diaMais(d,1);
+  }
+  if(mudou.size){ await db.kvPutMany('jogador',[...mudou].map(id=>({id,dados:jog[id]}))); _cartCache.t=0 }
+  // fecha as rodadas que já terminaram
+  for(let k=0;k<3;k++){
+    const R=E.proxFech||E.desde; if(!R||fimDe(R)>agora||E.cursor<=diaMais(R,6)) break;
+    await fecharRodada(db,R,jog,agora); E.fechadas.push(R); if(E.fechadas.length>60) E.fechadas.shift(); E.proxFech=diaMais(R,7);
+  }
+  E.pronto=E.cursor>=ontem;
+  await db.kvPut('estado','cartola',E);
+  return E;
+}
+async function pontosDaRodada(db,R){
+  const fp={}, g={};
+  for(const r of await db.kvList('jogo',R)){ for(const [id,v] of Object.entries(r.dados.fp||{})){ fp[id]=r1((fp[id]||0)+v); g[id]=(g[id]||0)+1 } }
+  return {fp,g};
+}
+function escDe(t,R){ if(t.esc[R]) return t.esc[R]; const ks=Object.keys(t.esc).filter(k=>k<R).sort(); return ks.length?t.esc[ks[ks.length-1]]:null }
+function pontosTime(esc,fp){ if(!esc) return 0; return r1(esc.ids.reduce((s,id)=>s+(fp[id]||0)*(id===esc.cap?CART.cap:1),0)) }
+async function fecharRodada(db,R,jog,agora){
+  const {fp,g}=await pontosDaRodada(db,R), mud=[];
+  for(const [id,n] of Object.entries(g)){ const p=jog[id]; if(!p||!p.preco) continue;
+    const media=p.fpTot/Math.max(1,p.jogos), porJ=fp[id]/n, novo=p.preco+(porJ-media)*0.1, ant=p.preco;
+    p.preco=r1(Math.max(1.5,Math.min(p.preco*1.12,Math.max(p.preco*0.88,novo)))); p.fixo=true; p.var=r1(p.preco-ant); mud.push(id) }
+  if(mud.length){ await db.kvPutMany('jogador',mud.map(id=>({id,dados:jog[id]}))); _cartCache.t=0 }
+  const ts=(await db.kvList('time')).map(r=>r.dados), salvar=[];
+  for(const t of ts){ const e=escDe(t,R); if(!e) continue;
+    if(!t.esc[R]) t.esc[R]=e;
+    t.pts[R]=pontosTime(e,fp);
+    const val=r1(e.ids.reduce((s,id)=>s+((jog[id]&&jog[id].preco)||e.precos[id]||0)-(e.precos[id]||0),0));
+    t.patr=r1(Math.max(5,t.patr+val)); t.hist=(t.hist||[]); t.hist.unshift({R,pts:t.pts[R],val}); if(t.hist.length>40) t.hist.length=40;
+    const ks=Object.keys(t.esc).sort(); while(ks.length>6) delete t.esc[ks.shift()];
+    salvar.push({id:t.conta_id,dados:t}) }
+  if(salvar.length) await db.kvPutMany('time',salvar);
+}
+
+// ---------- API ----------
+async function listaJogadores(db,agora){
+  if(_cartCache.lista&&agora-_cartCache.t<60000) return _cartCache.lista;
+  const L=(await db.kvList('jogador')).map(r=>r.dados).filter(p=>p.preco&&p.jogos>0);
+  _cartCache={t:agora,lista:L}; return L;
+}
+async function apiCartola(db,acao,d,agora){
+  if(!/^cartola/.test(acao)) return null;
+  const auth=async()=>{ const c=d.token&&await db.contaPorToken(String(d.token)); if(!c) erro('Faça login de novo.'); return c };
+  const meuTime=async c=>{ const r=await db.kvGet('time',c.id); if(!r) erro('Crie seu time do Cartola primeiro.'); return r };
+  switch(acao){
+    case 'cartolaVer': {
+      const c=await auth(); if(db.fake) await processarCartola(db,agora,true);
+      const E=await cartolaEstado(db), A=rodadaAberta(agora), R=rodadaAtual(agora);
+      const L=await listaJogadores(db,agora), {fp:parc}=await pontosDaRodada(db,R);
+      const t=await db.kvGet('time',c.id);
+      const ligas=[];
+      for(const lid of (t&&t.ligas)||[]){ const lg=await db.kvGet('liga',lid); if(!lg) continue;
+        const membros=[]; for(const cid of lg.membros){ const x=cid===c.id?t:await db.kvGet('time',cid); if(!x) continue;
+          const tot=r1(Object.entries(x.pts||{}).filter(([k])=>k>=lg.desde).reduce((s,[,v])=>s+v,0)), p=R>=lg.desde?pontosTime(escDe(x,R),parc):0;
+          membros.push({nome:x.nome,tecnico:x.tecnico,cor:x.cor,total:tot,parcial:p,ult:x.hist&&x.hist[0]?x.hist[0].pts:null,patr:x.patr,eu:cid===c.id}) }
+        membros.sort((a,b)=>(b.total+b.parcial)-(a.total+a.parcial));
+        ligas.push({id:lg.id,nome:lg.nome,dono:lg.dono===c.id,desde:lg.desde,membros}) }
+      return {agora,aberta:{R:A,lock:lockDe(A)},atual:{R,lock:lockDe(R),fim:fimDe(R)},pronto:!!E.pronto,cursor:E.cursor,
+        jogadores:L.map(p=>[p.id,p.nome,p.time,p.pos,p.preco,r1(p.fpTot/p.jogos),p.jogos,p.var||0]),parciais:parc,
+        meu:t?{nome:t.nome,cor:t.cor,patr:t.patr,aberta:t.esc[A]||escDe(t,A),atual:escDe(t,R),pts:t.pts,hist:(t.hist||[]).slice(0,10)}:null,ligas};
+    }
+    case 'cartolaCriarTime': { const c=await auth();
+      if(await db.kvGet('time',c.id)) erro('Você já tem um time no Cartola.');
+      const nome=String(d.nome||'').trim().slice(0,24); if(normN(nome).length<2) erro('Dê um nome para o seu time.');
+      const cor=/^#[0-9a-fA-F]{6}$/.test(d.cor||'')?d.cor:'#e2621b';
+      await db.kvPut('time',c.id,{conta_id:c.id,nome,tecnico:c.nome,cor,patr:CART.orc,esc:{},pts:{},hist:[],ligas:[],criado:agora});
+      return {ok:true};
+    }
+    case 'cartolaEscalar': { const c=await auth(), t=await meuTime(c), A=rodadaAberta(agora);
+      const ids=[...new Set((Array.isArray(d.ids)?d.ids:[]).map(String))], cap=String(d.cap||'');
+      if(ids.length!==5) erro('Escale 5 jogadores: 2 armadores, 2 alas e 1 pivô.');
+      const L=await listaJogadores(db,0), por=Object.fromEntries(L.map(p=>[p.id,p]));
+      const cont={G:0,F:0,C:0}; for(const id of ids){ const p=por[id]; if(!p) erro('Jogador fora do mercado.'); cont[p.pos]++ }
+      for(const k of ['G','F','C']) if(cont[k]!==CART.vagas[k]) erro(`Precisa de ${CART.vagas[k]} ${CART_POSN[k].toLowerCase()}${CART.vagas[k]>1?'es':''}.`);
+      if(!ids.includes(cap)) erro('Escolha um capitão entre os 5.');
+      const custo=r1(ids.reduce((s,id)=>s+por[id].preco,0)); if(custo>t.patr+1e-9) erro(`O time custa C$ ${custo} e você tem C$ ${t.patr}.`);
+      t.esc[A]={ids,cap,precos:Object.fromEntries(ids.map(id=>[id,por[id].preco])),custo};
+      await db.kvPut('time',c.id,t); return {ok:true,custo};
+    }
+    case 'cartolaCriarLiga': { const c=await auth(), t=await meuTime(c);
+      const nome=String(d.nome||'').trim().slice(0,30); if(normN(nome).length<2) erro('Dê um nome para a liga.');
+      if((t.ligas||[]).length>=10) erro('Você já está em 10 ligas.');
+      let id; do{ id=Array.from({length:6},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join('') }while(await db.kvGet('liga',id));
+      await db.kvPut('liga',id,{id,nome,dono:c.id,membros:[c.id],desde:rodadaAberta(agora),criado:agora});
+      t.ligas=[...(t.ligas||[]),id]; await db.kvPut('time',c.id,t); return {ok:true,codigo:id};
+    }
+    case 'cartolaEntrarLiga': { const c=await auth(), t=await meuTime(c);
+      const id=String(d.codigo||'').toUpperCase().trim(), lg=await db.kvGet('liga',id); if(!lg) erro('Não achei liga do Cartola com esse código.');
+      if(!lg.membros.includes(c.id)){ if(lg.membros.length>=40) erro('Essa liga está cheia.'); lg.membros.push(c.id); await db.kvPut('liga',id,lg) }
+      if(!(t.ligas||[]).includes(id)){ t.ligas=[...(t.ligas||[]),id]; await db.kvPut('time',c.id,t) }
+      return {ok:true,nome:lg.nome};
+    }
+    case 'cartolaSairLiga': { const c=await auth(), t=await meuTime(c), id=String(d.codigo||''), lg=await db.kvGet('liga',id);
+      if(lg){ lg.membros=lg.membros.filter(x=>x!==c.id); await db.kvPut('liga',id,lg) }
+      t.ligas=(t.ligas||[]).filter(x=>x!==id); await db.kvPut('time',c.id,t); return {ok:true};
+    }
+  }
+  erro('Ação desconhecida.');
+}
+
+// ---------- dados de mentira para o modo local e os testes ----------
+function fakeESPN(url,agora){
+  const emb=(a,r)=>{ for(let i=a.length-1;i>0;i--){ const j=Math.floor(r()*(i+1)); [a[i],a[j]]=[a[j],a[i]] } return a };
+  const m=/dates=(\d{8})/.exec(url), e=/event=(\w+)/.exec(url);
+  const jog=LIGAS.atual.jog, times=[...new Set(jog.map(p=>p.time))].sort();
+  if(m){ const d=`${m[1].slice(0,4)}-${m[1].slice(4,6)}-${m[1].slice(6)}`, base=Date.parse(d+'T23:30:00Z'); if(d<CART.inicio) return {events:[]};
+    const rnd=prng(+m[1]), ts=emb(times.slice(),rnd).slice(0,8), evs=[];
+    for(let i=0;i<ts.length;i+=2) evs.push({id:`${m[1]}${i}`,date:new Date(base+i*600000).toISOString(),shortName:`${ts[i]} @ ${ts[i+1]}`,status:{type:{completed:base+3*3600000<agora}},_t:[ts[i],ts[i+1]]});
+    return {events:evs} }
+  if(e){ const id=e[1], d=id.slice(0,8), i=+id.slice(8), rnd=prng(+d), ts=emb(times.slice(),rnd).slice(0,8), par=[ts[i],ts[i+1]], r2=prng(+id);
+    return {boxscore:{players:par.map(tm=>({team:{abbreviation:tm},statistics:[{keys:['minutes','points','threePointFieldGoalsMade-threePointFieldGoalsAttempted','rebounds','assists','turnovers','steals','blocks'],
+      athletes:jog.filter(p=>p.time===tm).map(p=>{ const f=(p.ovr-60)/40, g=()=>r2();
+        return {athlete:{id:'f'+p.id,displayName:p.nome,position:{abbreviation:p.pos[0]==='C'?'C':p.pos[0].includes('F')?'F':'G'}},didNotPlay:false,
+          stats:[String(Math.round(18+f*18)),String(Math.round(f*26*(0.6+g()*0.8))),`${Math.round(f*3*g())}-6`,String(Math.round(2+f*8*g())),String(Math.round(1+f*7*g())),String(Math.round(g()*3)),String(Math.round(g()*2)),String(Math.round(g()*(p.pos[0]==='C'?3:1)))]} })}]}))}} }
+  return {};
+}
 
 globalThis.__cestaApi=apiTudo;
