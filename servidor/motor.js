@@ -803,7 +803,7 @@ function livresMercado(times){ const d=donos(times); return TODOS_CARREIRA().fil
 // ---------- criação do mundo ----------
 function criarMundoObj({nome,publico,ritmo,dono},agora){
   const mundo={id:uid(),codigo:Array.from({length:6},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join(''),
-    nome:String(nome||'Mundo').slice(0,30),publico:!!publico,ritmo:Math.max(2,Math.min(1440,+ritmo||60)),dono,versao:1,
+    nome:String(nome||'Liga').slice(0,30),publico:!!publico,ritmo:Math.max(2,Math.min(1440,+ritmo||60)),dono,versao:1,
     temporada:1,rodada:0,prox:agora+Math.max(2,+ritmo||60)*60000,
     estado:{cal:{},tab:{},evo:{},hist:[],noticias:[]}};
   const todos=TODOS_CARREIRA().sort((a,b)=>J(b).ovr-J(a).ovr), times=[];
@@ -826,7 +826,7 @@ function criarMundoObj({nome,publico,ritmo,dono},agora){
     mundo.estado.cal[div]=calendario(shuffle(ts.map(t=>t.id)));
   }
   for(const t of times) mundo.estado.tab[t.id]={v:0,d:0,pf:0,pa:0};
-  noticia(mundo,`Mundo "${mundo.nome}" criado. Temporada 1 começa em breve.`,agora);
+  noticia(mundo,`Liga "${mundo.nome}" criada. A temporada 1 começa em breve.`,agora);
   return {mundo,times};
 }
 function noticia(m,txt,agora){ m.estado.noticias.unshift({t:agora,txt}); if(m.estado.noticias.length>40) m.estado.noticias.length=40 }
@@ -971,7 +971,7 @@ async function avancarMundo(db,id,agora){
   for(let k=0;k<8;k++){
     const m=await db.mundo(id); if(!m) return null;
     if(agora<m.prox) return m;
-    if(agora-m.prox>20*m.ritmo*60000){ const v0=m.versao; m.prox=agora; m.versao++; noticia(m,'O mundo ficou parado um tempo sem ninguém olhar; o calendário foi retomado agora.',agora); await db.salvarMundo(m,v0); continue }
+    if(agora-m.prox>20*m.ritmo*60000){ const v0=m.versao; m.prox=agora; m.versao++; noticia(m,'A liga ficou parada um tempo sem ninguém olhar; o calendário foi retomado agora.',agora); await db.salvarMundo(m,v0); continue }
     const times=await db.times(id), v=m.versao;
     const r=passo(m,times,agora);
     if(!await db.salvarMundo(r.mundo,v)) return await db.mundo(id);
@@ -981,20 +981,20 @@ async function avancarMundo(db,id,agora){
 }
 async function comLock(db,mundoId,fn){
   for(let tent=0;tent<4;tent++){
-    const m=await db.mundo(mundoId); if(!m) erro('Mundo não encontrado.');
+    const m=await db.mundo(mundoId); if(!m) erro('Liga não encontrada.');
     const times=await db.times(mundoId), v=m.versao;
     setEvo(m.estado.evo);
     const res=await fn(m,times);
     m.versao++;
     if(await db.salvarMundo(m,v)){ if(res&&res.salvar) await db.salvarTimes(res.salvar); return res }
   }
-  erro('O mundo está ocupado agora. Tente de novo.');
+  erro('A liga está ocupada agora. Tente de novo.');
 }
 
 async function api(db,acao,d,agora){
   d=d||{};
   const auth=async()=>{ const c=d.token&&await db.contaPorToken(String(d.token)); if(!c) erro('Faça login de novo.'); return c };
-  const meuTime=(times,c)=>{ const t=times.find(t=>t.conta_id===c.id); if(!t) erro('Você não tem time neste mundo.'); return t };
+  const meuTime=(times,c)=>{ const t=times.find(t=>t.conta_id===c.id); if(!t) erro('Você não tem time nesta liga.'); return t };
   switch(acao){
     case 'registrar': {
       const nome=String(d.nome||'').trim().replace(/\s+/g,' ').slice(0,30), email=String(d.email||'').trim().toLowerCase();
@@ -1026,12 +1026,12 @@ async function api(db,acao,d,agora){
       await db.criarMundo(mundo); await db.salvarTimes(times); return {mundo:{id:mundo.id,codigo:mundo.codigo}};
     }
     case 'entrarMundo': {
-      const c=await auth(); const m0=await db.mundoPorCodigo(String(d.codigo||'').toUpperCase().trim()); if(!m0) erro('Não achei mundo com esse código.');
+      const c=await auth(); const m0=await db.mundoPorCodigo(String(d.codigo||'').toUpperCase().trim()); if(!m0) erro('Não achei liga com esse código.');
       return await comLock(db,m0.id,(m,times)=>{
         if(times.some(t=>t.conta_id===c.id)) return {mundo:{id:m.id}};
         const nome=String(d.nomeTime||'').trim().slice(0,22); if(normN(nome).length<2) erro('Dê um nome para a sua franquia.');
         let alvo=null; for(const div of [3,2,1]){ const bots=classDiv(m,times,div).filter(t=>t.bot); if(bots.length){ alvo=bots[bots.length-1]; break } }
-        if(!alvo) erro('Esse mundo está cheio.');
+        if(!alvo) erro('Essa liga está cheia: todos os times já têm técnico.');
         const cores=Array.isArray(d.cores)?d.cores:[]; const hex=x=>/^#[0-9a-fA-F]{6}$/.test(x)?x:null;
         Object.assign(alvo,{conta_id:c.id,bot:false,nome,tecnico:c.nome,sigla:(String(d.sigla||nome).replace(/[^A-Za-z]/g,'').slice(0,3).toUpperCase()||'FRA'),
           cor1:hex(cores[0])||alvo.cor1,cor2:hex(cores[1])||alvo.cor2,caixa:alvo.caixa+40,auto:true});
@@ -1041,7 +1041,7 @@ async function api(db,acao,d,agora){
     }
     case 'ver': {
       let c=null; if(d.token) c=await db.contaPorToken(String(d.token));
-      const m=await avancarMundo(db,String(d.mundo),agora); if(!m) erro('Mundo não encontrado.');
+      const m=await avancarMundo(db,String(d.mundo),agora); if(!m) erro('Liga não encontrada.');
       const times=await db.times(m.id), meu=c&&times.find(t=>t.conta_id===c.id);
       const jogos=(await db.jogos(m.id,m.temporada)).filter(j=>j.rodada>=m.rodada-1||(meu&&(j.a===meu.id||j.b===meu.id)));
       return {agora,mundo:{id:m.id,nome:m.nome,codigo:m.codigo,publico:m.publico,ritmo:m.ritmo,temporada:m.temporada,rodada:m.rodada,prox:m.prox,dono:m.dono,versao:m.versao,

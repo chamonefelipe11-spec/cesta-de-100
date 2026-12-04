@@ -221,6 +221,8 @@ ol.idolos{padding:0;list-style:none}ol.idolos li{display:flex;align-items:center
 @keyframes radar{from{transform:scale(.4);opacity:1}to{transform:scale(1.6);opacity:0}}
 @media (prefers-reduced-motion:reduce){.radar::after{animation:none}}
 .rapido{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:10px}.rapido h2{margin-bottom:4px}
+.chamar{display:flex;margin:0 !important;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#fff3e6;border:1px solid #e2621b44;border-radius:12px;padding:12px 16px;margin-top:10px}.chamar p{margin:0}
+.convite .row{gap:8px}
 </style><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#e2621b"><link rel="apple-touch-icon" href="icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
@@ -1033,7 +1035,7 @@ function livresMercado(times){ const d=donos(times); return TODOS_CARREIRA().fil
 // ---------- criação do mundo ----------
 function criarMundoObj({nome,publico,ritmo,dono},agora){
   const mundo={id:uid(),codigo:Array.from({length:6},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join(''),
-    nome:String(nome||'Mundo').slice(0,30),publico:!!publico,ritmo:Math.max(2,Math.min(1440,+ritmo||60)),dono,versao:1,
+    nome:String(nome||'Liga').slice(0,30),publico:!!publico,ritmo:Math.max(2,Math.min(1440,+ritmo||60)),dono,versao:1,
     temporada:1,rodada:0,prox:agora+Math.max(2,+ritmo||60)*60000,
     estado:{cal:{},tab:{},evo:{},hist:[],noticias:[]}};
   const todos=TODOS_CARREIRA().sort((a,b)=>J(b).ovr-J(a).ovr), times=[];
@@ -1056,7 +1058,7 @@ function criarMundoObj({nome,publico,ritmo,dono},agora){
     mundo.estado.cal[div]=calendario(shuffle(ts.map(t=>t.id)));
   }
   for(const t of times) mundo.estado.tab[t.id]={v:0,d:0,pf:0,pa:0};
-  noticia(mundo,`Mundo "${mundo.nome}" criado. Temporada 1 começa em breve.`,agora);
+  noticia(mundo,`Liga "${mundo.nome}" criada. A temporada 1 começa em breve.`,agora);
   return {mundo,times};
 }
 function noticia(m,txt,agora){ m.estado.noticias.unshift({t:agora,txt}); if(m.estado.noticias.length>40) m.estado.noticias.length=40 }
@@ -1201,7 +1203,7 @@ async function avancarMundo(db,id,agora){
   for(let k=0;k<8;k++){
     const m=await db.mundo(id); if(!m) return null;
     if(agora<m.prox) return m;
-    if(agora-m.prox>20*m.ritmo*60000){ const v0=m.versao; m.prox=agora; m.versao++; noticia(m,'O mundo ficou parado um tempo sem ninguém olhar; o calendário foi retomado agora.',agora); await db.salvarMundo(m,v0); continue }
+    if(agora-m.prox>20*m.ritmo*60000){ const v0=m.versao; m.prox=agora; m.versao++; noticia(m,'A liga ficou parada um tempo sem ninguém olhar; o calendário foi retomado agora.',agora); await db.salvarMundo(m,v0); continue }
     const times=await db.times(id), v=m.versao;
     const r=passo(m,times,agora);
     if(!await db.salvarMundo(r.mundo,v)) return await db.mundo(id);
@@ -1211,20 +1213,20 @@ async function avancarMundo(db,id,agora){
 }
 async function comLock(db,mundoId,fn){
   for(let tent=0;tent<4;tent++){
-    const m=await db.mundo(mundoId); if(!m) erro('Mundo não encontrado.');
+    const m=await db.mundo(mundoId); if(!m) erro('Liga não encontrada.');
     const times=await db.times(mundoId), v=m.versao;
     setEvo(m.estado.evo);
     const res=await fn(m,times);
     m.versao++;
     if(await db.salvarMundo(m,v)){ if(res&&res.salvar) await db.salvarTimes(res.salvar); return res }
   }
-  erro('O mundo está ocupado agora. Tente de novo.');
+  erro('A liga está ocupada agora. Tente de novo.');
 }
 
 async function api(db,acao,d,agora){
   d=d||{};
   const auth=async()=>{ const c=d.token&&await db.contaPorToken(String(d.token)); if(!c) erro('Faça login de novo.'); return c };
-  const meuTime=(times,c)=>{ const t=times.find(t=>t.conta_id===c.id); if(!t) erro('Você não tem time neste mundo.'); return t };
+  const meuTime=(times,c)=>{ const t=times.find(t=>t.conta_id===c.id); if(!t) erro('Você não tem time nesta liga.'); return t };
   switch(acao){
     case 'registrar': {
       const nome=String(d.nome||'').trim().replace(/\s+/g,' ').slice(0,30), email=String(d.email||'').trim().toLowerCase();
@@ -1256,12 +1258,12 @@ async function api(db,acao,d,agora){
       await db.criarMundo(mundo); await db.salvarTimes(times); return {mundo:{id:mundo.id,codigo:mundo.codigo}};
     }
     case 'entrarMundo': {
-      const c=await auth(); const m0=await db.mundoPorCodigo(String(d.codigo||'').toUpperCase().trim()); if(!m0) erro('Não achei mundo com esse código.');
+      const c=await auth(); const m0=await db.mundoPorCodigo(String(d.codigo||'').toUpperCase().trim()); if(!m0) erro('Não achei liga com esse código.');
       return await comLock(db,m0.id,(m,times)=>{
         if(times.some(t=>t.conta_id===c.id)) return {mundo:{id:m.id}};
         const nome=String(d.nomeTime||'').trim().slice(0,22); if(normN(nome).length<2) erro('Dê um nome para a sua franquia.');
         let alvo=null; for(const div of [3,2,1]){ const bots=classDiv(m,times,div).filter(t=>t.bot); if(bots.length){ alvo=bots[bots.length-1]; break } }
-        if(!alvo) erro('Esse mundo está cheio.');
+        if(!alvo) erro('Essa liga está cheia: todos os times já têm técnico.');
         const cores=Array.isArray(d.cores)?d.cores:[]; const hex=x=>/^#[0-9a-fA-F]{6}$/.test(x)?x:null;
         Object.assign(alvo,{conta_id:c.id,bot:false,nome,tecnico:c.nome,sigla:(String(d.sigla||nome).replace(/[^A-Za-z]/g,'').slice(0,3).toUpperCase()||'FRA'),
           cor1:hex(cores[0])||alvo.cor1,cor2:hex(cores[1])||alvo.cor2,caixa:alvo.caixa+40,auto:true});
@@ -1271,7 +1273,7 @@ async function api(db,acao,d,agora){
     }
     case 'ver': {
       let c=null; if(d.token) c=await db.contaPorToken(String(d.token));
-      const m=await avancarMundo(db,String(d.mundo),agora); if(!m) erro('Mundo não encontrado.');
+      const m=await avancarMundo(db,String(d.mundo),agora); if(!m) erro('Liga não encontrada.');
       const times=await db.times(m.id), meu=c&&times.find(t=>t.conta_id===c.id);
       const jogos=(await db.jogos(m.id,m.temporada)).filter(j=>j.rodada>=m.rodada-1||(meu&&(j.a===meu.id||j.b===meu.id)));
       return {agora,mundo:{id:m.id,nome:m.nome,codigo:m.codigo,publico:m.publico,ritmo:m.ritmo,temporada:m.temporada,rodada:m.rodada,prox:m.prox,dono:m.dono,versao:m.versao,
@@ -2024,7 +2026,7 @@ function telaHome(){
       <div class="row"><button class="btn" data-a="criar" data-liga="${k}">Criar sala</button><button class="btn ghost" data-a="treino" data-liga="${k}">Treinar contra bots</button></div>
     </article>`).join('')}</section>
   <section class="band"><div class="rapido"><div><h2>Salas abertas agora</h2><p class="mut">Sem turma? O jogo te coloca na sala pública mais cheia. Se não tiver nenhuma, abre uma para quem chegar depois.</p></div><button class="btn big" data-a="rapido">🎲 Jogar com desconhecidos</button></div><div id="publicas" class="publicas"><p class="mut">Procurando salas…</p></div></section>
-  <section class="band carreira-cta"><div><h2>Modo carreira</h2><p>Assuma uma franquia na G League e suba até a NBA. Cada mundo tem três divisões com acesso e rebaixamento, as rodadas rodam sozinhas no servidor e você mexe no elenco, na tática e no mercado quando quiser. Jogue com os amigos no mesmo mundo ou em vários ao mesmo tempo.</p></div><button class="btn big" data-a="carreira">Abrir modo carreira</button></section>`;
+  <section class="band carreira-cta"><div><h2>Modo carreira</h2><p>Assuma uma franquia na G League e suba até a NBA. Cada liga tem três divisões com acesso e rebaixamento, as rodadas rodam sozinhas no servidor e você mexe no elenco, na tática e no mercado quando quiser. Jogue com os amigos na mesma liga ou em várias ao mesmo tempo.</p></div><button class="btn big" data-a="carreira">Abrir modo carreira</button></section>`;
 }
 function notaSVG(){
   return `<svg viewBox="0 0 420 220"><defs><linearGradient id="ng" x1="0" x2="1"><stop offset="0" stop-color="#2f5d3a"/><stop offset="1" stop-color="#1f4029"/></linearGradient><radialGradient id="bg2" cx=".35" cy=".35"><stop offset="0" stop-color="#ff9a4d"/><stop offset="1" stop-color="#c9480f"/></radialGradient></defs>
@@ -2071,7 +2073,7 @@ function telaSaguao(){
   const ocupados=Object.fromEntries(S.tecs.filter(t=>t.time).map(t=>[t.time,t]));
   return `<section class="band saguao"><div>
     <h1>Prepare sua franquia.</h1>
-    ${S.cfg.treino?'':`<div class="convite"><div><span class="mut">Código</span><b class="code big">${esc(S.codigo)}</b></div><button class="btn" data-a="copiar" data-txt="${esc(link)}">${WEB?'Copiar convite':'Copiar código'}</button></div>`}
+    ${S.cfg.treino?'':`<div class="convite"><div><span class="mut">Código</span><b class="code big">${esc(S.codigo)}</b></div><div class="row"><button class="btn" data-a="salaChamar">📣 Chamar amigos</button><button class="btn ghost" data-a="copiar" data-txt="${esc(link)}">${WEB?'Copiar link':'Copiar código'}</button></div></div>`}
     ${regrasSala()}
     <h3>Sua franquia</h3><div class="franq">${Object.entries(TIMES).filter(([k])=>!['SEA','NJN','GLG','EUR'].includes(k)).map(([k,[cid,c1,c2]])=>{const o=ocupados[k];
       return `<button class="fr${o?(o.id===ME.id?' meu':' tomado'):''}" ${o&&o.id!==ME.id?'disabled':''} data-a="time" data-v="${k}" style="--c1:${c1};--c2:${c2}" title="${esc(cid)}"><b>${k}</b><small>${o?esc(o.nome):esc(cid)}</small></button>`}).join('')}</div>
@@ -2329,7 +2331,25 @@ function carAbrirMundo(id,dentro){
   if(dentro) return carVer();
   carFaz(()=>carVer());
 }
-function carIniciar(){ view='carreira'; render(); if(car.token){ carFaz(async()=>{ await carEu(); await carPublicos() }); abrirHome('online') } else carFaz(carPublicos) }
+function carIniciar(){ view='carreira'; if(car.convLiga&&!car.token) car.cadastro=true; render();
+  if(car.token){ if(car.convLiga) carFaz(async()=>{ await carEu(); await carPublicos(); await conviteLiga() }); else { carFaz(async()=>{ await carEu(); await carPublicos() }); abrirHome('online') } } else carFaz(carPublicos) }
+const SITE=()=>WEB?location.origin+location.pathname:'https://chamonefelipe11-spec.github.io/cesta-de-100/';
+// manda pelo compartilhar do celular; no computador abre o WhatsApp Web
+function chamar(txt,url,b){
+  if(navigator.share){ navigator.share({title:'Cesta de 100',text:txt,url}).catch(()=>{}); return }
+  window.open('https://wa.me/?text='+encodeURIComponent(txt+' '+url),'_blank','noopener');
+  if(b){ const t0=b.textContent; b.textContent='Abrindo o WhatsApp…'; setTimeout(()=>{ b.textContent=t0 },2500) }
+}
+function copiarTxt(txt,b){ navigator.clipboard?.writeText(txt).then(()=>{ if(b){ const t0=b.textContent; b.textContent='Copiado!'; setTimeout(()=>{ b.textContent=t0 },2000) } },()=>{ prompt('Copie o link:',txt) }) }
+const conviteLigaTxt=m=>[`Entra na minha liga "${m.nome}" no Cesta de 100! Cada amigo assume um time no lugar de um bot e a gente disputa G League, Euroliga e NBA. Código ${m.codigo}.`, SITE()+'?carreira&liga='+m.codigo];
+async function conviteLiga(){
+  const cod=car.convLiga; if(!cod||!car.token) return false; car.convLiga='';
+  try{ const r=await capi('entrarMundo',{codigo:cod}); if(r&&r.mundo){ await carAbrirMundo(r.mundo.id,true); return true } }
+  catch(e){ car.home='mundos'; car.entrandoCod=cod;
+    if(/nome/i.test(e.message)){ render(); setTimeout(()=>document.querySelector('#fEntrar [name=nomeTime]')?.focus(),80) }
+    else { car.erro=e.message; render() } return true }
+  return false;
+}
 
 const corC=t=>t?.cor1||'#6b5a48';
 const minutosTxt=m=>m<60?`${m} min`:m<1440?`${m/60} h`:`${m/1440} dia`;
@@ -2349,6 +2369,7 @@ function telaCarreira(){
 }
 function telaCarLogin(){
   return `<section class="band"><div class="cgrid"><div><h2>Entre ou crie sua conta</h2>
+  ${car.convLiga?'<p class="aviso ok">Você foi convidado para uma liga. Crie sua conta (ou entre na que já tem) e você cai direto nela.</p>':''}
   <p>A conta guarda suas franquias, títulos e histórico. Entre com o mesmo e-mail e senha em qualquer aparelho.</p>
   <div class="seg tabsconta"><button class="${car.cadastro?'':'on'}" data-a="carModo" data-v="entrar" type="button"><b>Já tenho conta</b></button><button class="${car.cadastro?'on':''}" data-a="carModo" data-v="criar" type="button"><b>Criar conta</b></button></div>
   ${car.cadastro?`<form class="form" id="fConta" onsubmit="return false">
@@ -2363,21 +2384,22 @@ function telaCarLogin(){
     <label>E-mail<input name="email" type="email" maxlength="120" value="${esc(car.rasc?.email||'')}" autocomplete="username" required></label>
     <label>Senha<input name="senha" type="password" maxlength="72" autocomplete="current-password" required></label>
     <div class="row"><button class="btn" data-a="carLogin" type="button">Entrar</button></div></form>`}</div>
-  <aside class="resumo"><h3>Como funciona</h3><ul class="lista"><li>Cada mundo tem três divisões: G League, Euroliga e NBA.</li><li>Você assume uma franquia na divisão de baixo, com o elenco que ela já tem e algum dinheiro.</li><li>As rodadas rodam sozinhas no servidor, no ritmo que o criador do mundo escolheu. Não precisa estar online.</li><li>Os 2 primeiros sobem e os 2 últimos caem. Vitória dá dinheiro; campeão ganha bônus.</li><li>No mercado você contrata jogadores livres ou compra dos times dos bots. Jogadores evoluem ou caem a cada temporada.</li></ul></aside></div></section>`;
+  <aside class="resumo"><h3>Como funciona</h3><ul class="lista"><li>Cada liga tem três divisões: G League, Euroliga e NBA.</li><li>Você assume uma franquia na divisão de baixo, com o elenco que ela já tem e algum dinheiro.</li><li>As rodadas rodam sozinhas no servidor, no ritmo que o criador da liga escolheu. Não precisa estar online.</li><li>Os 2 primeiros sobem e os 2 últimos caem. Vitória dá dinheiro; campeão ganha bônus.</li><li>No mercado você contrata jogadores livres ou compra dos times dos bots. Jogadores evoluem ou caem a cada temporada.</li></ul></aside></div></section>`;
 }
 function telaCarMundos(){
   const meus=car.mundos||[], pub=(car.publicos||[]).filter(m=>!meus.some(x=>x.mundo.id===m.id));
-  return `<section class="band"><h2>Suas franquias</h2>${meus.length?`<div class="mgrid">${meus.map(({mundo:m,time:t})=>`<button class="mcard" data-a="carAbrir" data-v="${esc(m.id)}" style="--c1:${esc(t.cor1)}"><b>${esc(t.nome)}</b><span>${esc(m.nome)} · ${DIVN[t.div]}</span><small>Temporada ${m.temporada}, rodada ${m.rodada}/${ROD_TEMP} · $${t.caixa}</small></button>`).join('')}</div>`:'<p class="mut">Você ainda não tem franquia. Entre num mundo público, use um código ou crie o seu.</p>'}</section>
-  <section class="band"><div class="cgrid"><div><h2>Mundos públicos</h2>${pub.length?`<div class="publicas">${pub.map(m=>`<div class="pub"><b>${esc(m.nome)}</b><span class="mut">Temporada ${m.temporada} · rodada a cada ${minutosTxt(m.ritmo)} · ${m.humanos} técnico${m.humanos===1?'':'s'}</span><button class="btn sm" data-a="carEntrarPub" data-v="${esc(m.codigo)}">Entrar</button></div>`).join('')}</div>`:'<p class="mut">Nenhum mundo público ainda.</p>'}
-    <h2 style="margin-top:28px">Entrar num mundo</h2>
-    <form class="form" id="fEntrar"><label>Código do mundo<input name="codigo" maxlength="6" value="${esc(car.entrandoCod)}" autocapitalize="characters" required></label>
+  return `<section class="band"><h2>Suas franquias</h2>${meus.length?`<div class="mgrid">${meus.map(({mundo:m,time:t})=>`<button class="mcard" data-a="carAbrir" data-v="${esc(m.id)}" style="--c1:${esc(t.cor1)}"><b>${esc(t.nome)}</b><span>${esc(m.nome)} · ${DIVN[t.div]}</span><small>Temporada ${m.temporada}, rodada ${m.rodada}/${ROD_TEMP} · $${t.caixa}</small></button>`).join('')}</div>`:'<p class="mut">Você ainda não tem franquia. Entre numa liga pública, use um código ou crie a sua.</p>'}</section>
+  <section class="band"><div class="cgrid"><div><h2>Ligas públicas</h2>${pub.length?`<div class="publicas">${pub.map(m=>`<div class="pub"><b>${esc(m.nome)}</b><span class="mut">Temporada ${m.temporada} · rodada a cada ${minutosTxt(m.ritmo)} · ${m.humanos} técnico${m.humanos===1?'':'s'}</span><button class="btn sm" data-a="carEntrarPub" data-v="${esc(m.codigo)}">Entrar</button></div>`).join('')}</div>`:'<p class="mut">Nenhuma liga pública ainda.</p>'}
+    <h2 style="margin-top:28px">Entrar numa liga</h2>
+    ${car.entrandoCod?`<p class="aviso ok">Você foi convidado para a liga <b>${esc(car.entrandoCod)}</b>. Dê um nome ao seu time e clique em Entrar.</p>`:''}
+    <form class="form" id="fEntrar"><label>Código da liga<input name="codigo" maxlength="6" value="${esc(car.entrandoCod)}" autocapitalize="characters" required></label>
     <label>Nome da sua franquia<input name="nomeTime" maxlength="22" placeholder="ex.: Belo Horizonte Mineiros" required></label>
     <div class="row cores"><label>Cor principal<input type="color" name="c1" value="#e2621b"></label><label>Cor secundária<input type="color" name="c2" value="#14100c"></label></div>
     <button class="btn" data-a="carEntrar" type="button">Assumir franquia</button></form></div>
-  <aside class="resumo"><h3>Criar um mundo</h3><form class="form" id="fCriar"><label>Nome do mundo<input name="nome" maxlength="30" placeholder="ex.: Liga dos amigos" required></label>
+  <aside class="resumo"><h3>Criar uma liga</h3><form class="form" id="fCriar"><label>Nome da liga<input name="nome" maxlength="30" placeholder="ex.: Liga dos amigos" required></label>
     <label>Uma rodada a cada<select name="ritmo"><option value="5">5 minutos (para testar)</option><option value="30">30 minutos</option><option value="60" selected>1 hora</option><option value="360">6 horas</option><option value="1440">1 dia</option></select></label>
-    <label class="auto"><input type="checkbox" name="publico" checked> Mundo público (aparece na lista)</label>
-    <button class="btn big" data-a="carCriar" type="button">Criar mundo</button></form>
+    <label class="auto"><input type="checkbox" name="publico" checked> Liga pública (aparece na lista)</label>
+    <button class="btn big" data-a="carCriar" type="button">Criar liga</button></form>
     <p class="mut">Uma temporada tem ${ROD_TEMP} rodadas e mais uma rodada de janela antes da próxima.</p></aside></div></section>`;
 }
 function carMeu(){ const d=car.d; return d&&d.times.find(t=>t.id===d.meu) }
@@ -2389,7 +2411,8 @@ function telaCarMundo(){
   const fimTemp=m.rodada>=ROD_TEMP;
   const head=`<section class="band mhead"><div><span class="mut">${esc(m.nome)} · código <b class="code">${esc(m.codigo)}</b></span><h2>Temporada ${m.temporada} · ${fimTemp?'janela de transferências':`rodada ${m.rodada+1} de ${ROD_TEMP}`}</h2></div>
     <p class="cron">${fimTemp?'Próxima temporada':'Próxima rodada'} em <b data-carfim="${m.prox}">${tempoTxt(m.prox-carNow())}</b></p>
-    <div class="row"><button class="btn ghost sm" data-a="carAtualizar">Atualizar</button><button class="btn ghost sm" data-a="carVoltar">Outros mundos</button></div></section>
+    <div class="row"><button class="btn ghost sm" data-a="carAtualizar">Atualizar</button><button class="btn ghost sm" data-a="carVoltar">Outras ligas</button></div></section>
+  ${(()=>{ const hum=d.times.filter(t=>!t.bot).length, bots=d.times.length-hum; return bots?`<section class="band"><div class="chamar"><p><b>${hum} ${hum===1?'técnico':'técnicos'} e ${bots} bots nesta liga.</b> Cada amigo que entra assume um time no lugar de um bot.</p><div class="row"><button class="btn" data-a="ligaChamar">📣 Chamar amigos</button><button class="btn ghost" data-a="ligaCopiar">Copiar link</button></div></div></section>`:'' })()}
     <nav class="abas carabas band">${abas.map(([k,n])=>`<button class="${car.aba===k?'on':''}" data-a="carAba" data-v="${k}">${n}</button>`).join('')}</nav>`;
   if(!meu && car.aba!=='ligas' && car.aba!=='jogos' && car.aba!=='noticias') car.aba='ligas';
   const f={franquia:carFranquia,elenco:carElenco,mercado:carMercado,trocas:carTrocas,trofeus:carTrofeus,ligas:carLigas,jogos:carJogos,noticias:carNoticias}[car.aba];
@@ -2449,7 +2472,7 @@ function carTrocas(){
       ${alvo?`<div class="trcols"><div><h4>Você manda</h4>${chk(meu.elenco,'dou')}</div><div><h4>Você recebe do ${esc(alvo.nome)}</h4>${chk(alvo.elenco,'quero')}</div></div>
       <div class="row"><select id="trDir" aria-label="Dinheiro"><option value="1" ${T.caixa>=0?'selected':''}>e eu pago</option><option value="-1" ${T.caixa<0?'selected':''}>e eu recebo</option></select><span>$</span><input id="trValor" type="number" min="0" max="500" value="${Math.abs(T.caixa)}" style="width:90px" aria-label="Valor"><button class="btn" data-a="trPropor" ${(T.dou.length||T.quero.length)?'':'disabled'}>Mandar proposta</button></div>
       <p class="mut">O outro técnico tem 48 h para responder. Ninguém pode ficar com menos de 5 jogadores. Seu caixa: $${meu.caixa}.</p>`:''}`
-      :'<p class="mut">Só dá para trocar com franquias de outros técnicos deste mundo. Chame os amigos com o código do mundo.</p>'}
+      :'<p class="mut">Só dá para trocar com franquias de outros técnicos desta liga. Chame a turma pelo botão "Chamar amigos" na aba Franquia.</p>'}
   </div><aside class="resumo"><h3>Como funciona</h3><p class="mut">Escolha quem você manda e quem você quer, e se tem dinheiro no meio. Quando o outro aceitar, os jogadores trocam de time na hora e a notícia sai no mundo.</p></aside></div>`;
 }
 function tabelaDiv(div,compacto){
@@ -2503,12 +2526,13 @@ function carAcao(a,b){
   if(a==='carModo'){ car.cadastro=v==='criar'; car.erro=''; render(); return true }
   if(a==='carLogin'||a==='carRegistrar'){ const f=carForm(a==='carLogin'?'fLogin':'fConta'); car.rasc={nome:f.nome,email:f.email,telefone:f.telefone};
     if(a==='carRegistrar'&&f.senha!==f.senha2){ car.erro='As senhas não conferem.'; render(); return true }
-    carFaz(async()=>{ const r=await capi(a==='carLogin'?'login':'registrar',a==='carLogin'?{email:f.email,senha:f.senha}:{nome:f.nome,email:f.email,telefone:f.telefone,senha:f.senha,senha2:f.senha2}); car.token=r.token; ls.set('cesta_car_token',r.token); ME.nome=r.conta.nome; ls.set('cesta_nome',ME.nome); await carEu(); await carPublicos(); setTimeout(()=>abrirHome('online'),0) }); return true }
+    carFaz(async()=>{ const r=await capi(a==='carLogin'?'login':'registrar',a==='carLogin'?{email:f.email,senha:f.senha}:{nome:f.nome,email:f.email,telefone:f.telefone,senha:f.senha,senha2:f.senha2}); car.token=r.token; ls.set('cesta_car_token',r.token); ME.nome=r.conta.nome; ls.set('cesta_nome',ME.nome); await carEu(); await carPublicos(); if(car.convLiga) await conviteLiga(); else setTimeout(()=>abrirHome('online'),0) }); return true }
   if(a==='carSair'){ car.token=''; car.conta=null; car.mundos=null; car.mundo=null; car.d=null; ls.set('cesta_car_token',''); render(); return true }
   if(a==='carCriar'){ const f=carForm('fCriar'); carFaz(async()=>{ const r=await capi('criarMundo',{nome:f.nome,ritmo:+f.ritmo,publico:!!f.publico}); car.entrandoCod=r.mundo.codigo; await carPublicos() },'Mundo criado. Agora dê nome à sua franquia e assuma um time.'); return true }
   if(a==='carEntrarPub'){ car.entrandoCod=v; render(); setTimeout(()=>{ const i=document.querySelector('#fEntrar [name=nomeTime]'); i&&i.focus() },0); return true }
   if(a==='carEntrar'){ const f=carForm('fEntrar'); carFaz(async()=>{ const r=await capi('entrarMundo',{codigo:f.codigo,nomeTime:f.nomeTime,cores:[f.c1,f.c2]}); await carEu(); car.entrandoCod=''; await carAbrirMundo(r.mundo.id,true) }); return true }
   if(a==='carAbrir'){ carAbrirMundo(v); return true }
+  if(a==='ligaChamar'||a==='ligaCopiar'){ const [txt,url]=conviteLigaTxt(car.d.mundo); if(a==='ligaChamar') chamar(txt,url,b); else copiarTxt(txt+' '+url,b); return true }
   if(a==='carVoltar'){ clearInterval(car.poll); car.mundo=null; car.d=null; carFaz(async()=>{ await carEu(); await carPublicos() }); return true }
   if(a==='carAtualizar'){ carFaz(()=>carVer()); return true }
   if(a==='carAba'){ car.aba=v; sel=null; render(); return true }
@@ -2551,7 +2575,7 @@ function abrirPartida(id){
 function abrirCopa(id){ pararPolls(); car.copaId=id; car.copa=null; render(); carFaz(async()=>{ const r=await capi('copa',{copa:id}); car.off=r.agora-Date.now(); car.copa=r }) }
 
 function telaOnlineHub(){
-  const abas=[['online','Online'],['ranking','Ranking'],['mundos','Franquias e mundos']];
+  const abas=[['online','Online'],['ranking','Ranking'],['mundos','Franquias e ligas']];
   const nav=`<nav class="abas carabas band">${abas.map(([k,n])=>`<button class="${car.home===k?'on':''}" data-a="carHome" data-v="${k}">${n}</button>`).join('')}</nav>`;
   if(car.home==='mundos') return nav+telaCarMundos();
   if(car.home==='ranking') return nav+telaRanking();
@@ -2606,7 +2630,7 @@ function telaOnline(){
   const prox=o.partidas.filter(p=>!p.fim||n<(p.fimEm||0)), ult=o.partidas.filter(p=>p.fim&&n>=(p.fimEm||0)).slice(0,8);
   const semTime=!o.times.length;
   return `<section class="band"><div class="cgrid2"><div>
-    ${semTime?`<div class="cartao"><h3>Você ainda não tem franquia</h3><p>Para jogar copas e desafios, assuma uma franquia num mundo (aba "Franquias e mundos"). O elenco dela é o que você leva para os jogos online.</p><button class="btn" data-a="carHome" data-v="mundos">Pegar uma franquia</button></div>`:''}
+    ${semTime?`<div class="cartao"><h3>Você ainda não tem franquia</h3><p>Para jogar copas e desafios, assuma uma franquia numa liga (aba "Franquias e ligas"). O elenco dela é o que você leva para os jogos online.</p><button class="btn" data-a="carHome" data-v="mundos">Pegar uma franquia</button></div>`:''}
     ${cartaoProcurar(o)}
     <h2>Seus jogos</h2>${prox.length?prox.map(p=>partidaLinha(p,meusIds)).join(''):'<p class="mut">Nenhum jogo marcado. Procure uma partida, entre numa copa ou desafie alguém do ranking.</p>'}
     <h2>Copas</h2><p class="mut">As copas são criadas pelo sistema: a Expressa de hora em hora (das 10h às 23h), a Relâmpago toda noite às 21h e a Semanal de segunda a quinta. Inscreva sua franquia até o prazo. Bots só completam a chave.</p>
@@ -3129,6 +3153,7 @@ function acao(b){
   else if(a==='entrarCod'){ if(!pegaNome()) return; entrarSala(v) }
   else if(a==='sair') sairSala();
   else if(a==='rapido') jogarRapido();
+  else if(a==='salaChamar') chamar(`Bora um leilão de NBA no Cesta de 100? $100 pra cada, monta o time e joga o campeonato ao vivo. Sala ${S.codigo}.`,SITE()+'?sala='+S.codigo,b);
   else if(a==='box'){ boxAberto=!boxAberto; ultKey=''; render() }
   else if(a==='som'){ SOM.mudo=!SOM.mudo; ls.set('cesta_mudo',SOM.mudo?'1':'0'); ultKey=''; render() }
   else if(a==='imgFim') compartilharImagem(b);
@@ -3194,9 +3219,10 @@ setInterval(()=>{ if(mk.para && (!S||S.fase!=='mercado'||!tec(S,mk.para))){ mk={
 
 if(qs.has('admin')){ view='admin'; if(adm.chave) admEntrar() }
 if(qs.get('convite')) car.convite=qs.get('convite').toUpperCase().slice(0,6);
+if(qs.get('liga')) car.convLiga=qs.get('liga').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
 render(); carregarListaFotos();
 if(WEB&&'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
-if(qs.has('carreira')&&!qs.get('sala')){ carIniciar(); if(car.convite&&car.token) setTimeout(()=>{ const i=document.getElementById('privCod'); if(i){ i.value=car.convite; document.querySelector('[data-a=onCodigo]')?.click() } },2500) }
+if((qs.has('carreira')||car.convLiga)&&!qs.get('sala')){ carIniciar(); if(car.convite&&car.token) setTimeout(()=>{ const i=document.getElementById('privCod'); if(i){ i.value=car.convite; document.querySelector('[data-a=onCodigo]')?.click() } },2500) }
 else if(qs.get('sala')){ ME.nome ? entrarSala(qs.get('sala')) : (erroHome='Escolha seu nome e clique em Entrar.', render()) }
 else carregarPublicas();
 window.__cesta={get S(){return S},get QA(){return QA},img:()=>gerarImagemFinal(),ME,car,get dbl(){return _dbl}};
