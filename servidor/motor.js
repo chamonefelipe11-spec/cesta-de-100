@@ -309,7 +309,7 @@ function novoTec(id,nome,bot){
 const titLivres = t => POS.filter(s=>!t.el[s]).length;
 const livres = t => titLivres(t) + Math.max(0,t.bmax-t.banco.length);
 const elenco = t => [...POS.map(s=>t.el[s]).filter(x=>x&&x!=='R'), ...t.banco.filter(x=>x!=='R')];
-const maxLance = (t,flash) => flash ? t.$ : t.$ - Math.max(0,livres(t)-1);
+const maxLance = (t,flash) => t.$; // pode gastar tudo: vaga que sobrar sem dinheiro recebe um jogador aleatório no fim
 const tec = (S,id) => S.tecs.find(t=>t.id===id);
 
 function posMult(p,slot){
@@ -365,7 +365,12 @@ function montarPool(S){
     const cand=todos.filter(p=>p.pos[0]===s && !pool.includes(p));
     for(let k=0;k<cota && cand.length;k++){ const p=pick(cand,x=>Math.pow(Math.max(1,x.ovr-66),2.3)); pool.push(p); cand.splice(cand.indexOf(p),1) }
   }
-  return shuffle(pool).slice(0,n).map(p=>p.id);
+  return espalhar(shuffle(pool).slice(0,n)).map(p=>p.id);
+}
+function espalhar(L){ // divide por nota em 4 faixas e intercala: cada trecho do leilão tem gente de todas as faixas, em ordem sorteada
+  const o=L.slice().sort((a,b)=>b.ovr-a.ovr), k=Math.ceil(o.length/4), F=[0,1,2,3].map(i=>shuffle(o.slice(i*k,(i+1)*k))), out=[];
+  while(F.some(f=>f.length)){ const bloco=shuffle(F.filter(f=>f.length).map(f=>f.pop())); out.push(...bloco) }
+  return out;
 }
 function novoLeilao(lotes,now,flash){
   return {lotes,i:0,preco:0,lider:null,passou:[],fim:now+(flash?FLASH_MS:LOTE_MS)+1500,pausa:0,ult:null,hist:[],flash:!!flash};
@@ -421,14 +426,14 @@ function botsLeilao(S,now){
   }
 }
 function iniciarFlash(S,now){
-  const dono=new Set(S.tecs.flatMap(elenco)), teto=S.liga==='lendas'?86:80;
+  const dono=new Set(S.tecs.flatMap(elenco)), teto=S.liga==='lendas'?82:76;
   const vac=S.tecs.reduce((a,t)=>a+livres(t),0);
   const sobra=S.naoVendidos.filter(id=>!dono.has(id));
-  const fa=LIGAS[S.liga].jog.filter(p=>!dono.has(p.id)&&!sobra.includes(p.id)&&!S.leilao.lotes.includes(p.id)&&p.ovr<=teto).sort((a,b)=>b.ovr-a.ovr);
+  const fa=LIGAS[S.liga].jog.filter(p=>!dono.has(p.id)&&!sobra.includes(p.id)&&!S.leilao.lotes.includes(p.id)&&p.ovr<=teto); shuffle(fa);
   const lista=sobra.slice();
   for(const t of S.tecs) for(const s of POS) if(!t.el[s]){ const f=fa.find(p=>p.pos.includes(s)&&!lista.includes(p.id)); if(f) lista.push(f.id) }
   for(const p of fa){ if(lista.length>=Math.min(36,vac+5)) break; if(!lista.includes(p.id)) lista.push(p.id) }
-  lista.sort((a,b)=>J(b).ovr-J(a).ovr);
+  shuffle(lista);
   S.fase='flash'; S.leilao=novoLeilao(lista,now,true);
 }
 function tickLeilao(S,now){
@@ -443,7 +448,20 @@ function tickLeilao(S,now){
 
 // ---------- mercado de trocas ----------
 const valorTroca = p => Math.pow(Math.max(0,(p.ovr-62)/33),2)*60+1;
+function preencherVagas(S){ // quem ficou sem dinheiro e com vaga ganha jogadores que ninguém comprou
+  const dono=new Set(S.tecs.flatMap(t=>elenco(t)));
+  const pool=LIGAS[S.liga].jog.filter(p=>!dono.has(p.id)).map(p=>p.id);
+  const med=pool.map(id=>J(id).ovr).sort((a,b)=>a-b)[Math.floor(pool.length/2)]||99;
+  let cand=shuffle(pool.filter(id=>J(id).ovr<=med)); if(!cand.length) cand=shuffle(pool.slice());
+  S.preenchidos=[];
+  for(const t of S.tecs){ let k=0;
+    while(livres(t)>0&&cand.length&&k++<20){
+      const falta=POS.filter(s=>!t.el[s]||t.el[s]==='R');
+      let i=cand.findIndex(id=>J(id).pos.some(s=>falta.includes(s))); if(i<0) i=0;
+      const id=cand.splice(i,1)[0]; encaixar(t,id); S.preenchidos.push({tec:t.id,pid:id}) } }
+}
 function iniciarMercado(S,now){
+  preencherVagas(S);
   S.fase='mercado'; S.merc={fim:now+MERCADO_MS,props:[],seq:0};
   S.tecs.forEach(t=>t.ok=!!t.bot);
   if(S.tecs.filter(t=>!t.bot).length===0) S.merc.fim=now;

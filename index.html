@@ -299,6 +299,18 @@ select option{background:var(--card);color:var(--ink)}
 .ctot b.neg,.neg{color:#d7263d}.pos{color:var(--ok)}
 .cparc{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}.cparc li{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center}
 @media(max-width:560px){.ctrod{text-align:left}}
+
+/* jogo minimizado */
+#mini,.minicard{display:flex;align-items:stretch;gap:0;background:var(--card);color:var(--ink);border:1px solid var(--ball);border-radius:14px;box-shadow:0 10px 30px #0006;overflow:hidden}
+#mini{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:60;max-width:min(360px,calc(100vw - 32px));animation:miniIn .25s ease-out}
+@keyframes miniIn{from{transform:translateY(20px);opacity:0}}
+#mini .mtxt,.minicard .mtxt{flex:1;display:grid;gap:2px;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:10px 14px;cursor:pointer;min-width:0}
+.mtxt .mt{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mtxt .mt b{color:var(--ball2,#f2c14e);font-family:Anton,Impact;font-weight:400;font-size:18px;margin:0 4px}
+.mtxt small{color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mini .mx,.minicard .mx{background:none;border:0;border-left:1px solid var(--line);color:var(--mut);padding:0 14px;cursor:pointer;font-size:16px}
+.pipbody{margin:0;padding:8px;background:var(--bg,#14100c)}.pipbody .minicard{height:calc(100vh - 16px)}
+@media(max-width:560px){#mini{left:12px;right:12px;max-width:none;bottom:calc(12px + env(safe-area-inset-bottom))}}
+body.commini{padding-bottom:92px}
 </style><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#e2621b"><link rel="apple-touch-icon" href="icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
@@ -617,7 +629,7 @@ function novoTec(id,nome,bot){
 const titLivres = t => POS.filter(s=>!t.el[s]).length;
 const livres = t => titLivres(t) + Math.max(0,t.bmax-t.banco.length);
 const elenco = t => [...POS.map(s=>t.el[s]).filter(x=>x&&x!=='R'), ...t.banco.filter(x=>x!=='R')];
-const maxLance = (t,flash) => flash ? t.$ : t.$ - Math.max(0,livres(t)-1);
+const maxLance = (t,flash) => t.$; // pode gastar tudo: vaga que sobrar sem dinheiro recebe um jogador aleatório no fim
 const tec = (S,id) => S.tecs.find(t=>t.id===id);
 
 function posMult(p,slot){
@@ -673,7 +685,12 @@ function montarPool(S){
     const cand=todos.filter(p=>p.pos[0]===s && !pool.includes(p));
     for(let k=0;k<cota && cand.length;k++){ const p=pick(cand,x=>Math.pow(Math.max(1,x.ovr-66),2.3)); pool.push(p); cand.splice(cand.indexOf(p),1) }
   }
-  return shuffle(pool).slice(0,n).map(p=>p.id);
+  return espalhar(shuffle(pool).slice(0,n)).map(p=>p.id);
+}
+function espalhar(L){ // divide por nota em 4 faixas e intercala: cada trecho do leilão tem gente de todas as faixas, em ordem sorteada
+  const o=L.slice().sort((a,b)=>b.ovr-a.ovr), k=Math.ceil(o.length/4), F=[0,1,2,3].map(i=>shuffle(o.slice(i*k,(i+1)*k))), out=[];
+  while(F.some(f=>f.length)){ const bloco=shuffle(F.filter(f=>f.length).map(f=>f.pop())); out.push(...bloco) }
+  return out;
 }
 function novoLeilao(lotes,now,flash){
   return {lotes,i:0,preco:0,lider:null,passou:[],fim:now+(flash?FLASH_MS:LOTE_MS)+1500,pausa:0,ult:null,hist:[],flash:!!flash};
@@ -729,14 +746,14 @@ function botsLeilao(S,now){
   }
 }
 function iniciarFlash(S,now){
-  const dono=new Set(S.tecs.flatMap(elenco)), teto=S.liga==='lendas'?86:80;
+  const dono=new Set(S.tecs.flatMap(elenco)), teto=S.liga==='lendas'?82:76;
   const vac=S.tecs.reduce((a,t)=>a+livres(t),0);
   const sobra=S.naoVendidos.filter(id=>!dono.has(id));
-  const fa=LIGAS[S.liga].jog.filter(p=>!dono.has(p.id)&&!sobra.includes(p.id)&&!S.leilao.lotes.includes(p.id)&&p.ovr<=teto).sort((a,b)=>b.ovr-a.ovr);
+  const fa=LIGAS[S.liga].jog.filter(p=>!dono.has(p.id)&&!sobra.includes(p.id)&&!S.leilao.lotes.includes(p.id)&&p.ovr<=teto); shuffle(fa);
   const lista=sobra.slice();
   for(const t of S.tecs) for(const s of POS) if(!t.el[s]){ const f=fa.find(p=>p.pos.includes(s)&&!lista.includes(p.id)); if(f) lista.push(f.id) }
   for(const p of fa){ if(lista.length>=Math.min(36,vac+5)) break; if(!lista.includes(p.id)) lista.push(p.id) }
-  lista.sort((a,b)=>J(b).ovr-J(a).ovr);
+  shuffle(lista);
   S.fase='flash'; S.leilao=novoLeilao(lista,now,true);
 }
 function tickLeilao(S,now){
@@ -751,7 +768,20 @@ function tickLeilao(S,now){
 
 // ---------- mercado de trocas ----------
 const valorTroca = p => Math.pow(Math.max(0,(p.ovr-62)/33),2)*60+1;
+function preencherVagas(S){ // quem ficou sem dinheiro e com vaga ganha jogadores que ninguém comprou
+  const dono=new Set(S.tecs.flatMap(t=>elenco(t)));
+  const pool=LIGAS[S.liga].jog.filter(p=>!dono.has(p.id)).map(p=>p.id);
+  const med=pool.map(id=>J(id).ovr).sort((a,b)=>a-b)[Math.floor(pool.length/2)]||99;
+  let cand=shuffle(pool.filter(id=>J(id).ovr<=med)); if(!cand.length) cand=shuffle(pool.slice());
+  S.preenchidos=[];
+  for(const t of S.tecs){ let k=0;
+    while(livres(t)>0&&cand.length&&k++<20){
+      const falta=POS.filter(s=>!t.el[s]||t.el[s]==='R');
+      let i=cand.findIndex(id=>J(id).pos.some(s=>falta.includes(s))); if(i<0) i=0;
+      const id=cand.splice(i,1)[0]; encaixar(t,id); S.preenchidos.push({tec:t.id,pid:id}) } }
+}
 function iniciarMercado(S,now){
+  preencherVagas(S);
   S.fase='mercado'; S.merc={fim:now+MERCADO_MS,props:[],seq:0};
   S.tecs.forEach(t=>t.ok=!!t.bot);
   if(S.tecs.filter(t=>!t.bot).length===0) S.merc.fim=now;
@@ -2204,7 +2234,7 @@ function conectar(code){
 // --- anfitrião ---
 function publicar(){
   if(!S) return;
-  S.v=(S.v||0)+1; S.agora=Date.now()+hOff; net&&net.send('estado',S); render();
+  S.v=(S.v||0)+1; S.agora=Date.now()+hOff; net&&net.send('estado',S); if(view==='sala') render(); else miniUI();
   if(!S.cfg.treino){ clearTimeout(salvarT); salvarT=setTimeout(salvar,1200) }
 }
 function salvar(){ if(!S||!host||S.cfg.treino) return;
@@ -2259,19 +2289,19 @@ function ouvirSala(){
   const meu=net; if(!meu||meu._ouvindo) return; meu._ouvindo=true;
   meu.on('fechou',()=>{ if(!host&&S&&net===meu) sairSala('O anfitrião encerrou a sala.') });
   meu.on('estado',st=>{
-    if(view!=='sala'||net!==meu||!st) return;
+    if(!naSala()||net!==meu||!st) return;
     const ep=st.ep||1, meuEp=(S&&S.ep)||1;
     if(S && ep<meuEp) return;
     if(S && ep===meuEp && (st.v||0)<(S.v||0) && !(st.agora>(S.agora||0))) return;
     if(host && st.hostId!==ME.id){ if(ep===meuEp && st.hostId>ME.id) return; host=false; pararRelogio(); }
     if(host && st.hostId===ME.id) return;
-    if(S&&S.fase!==st.fase) sel=null; S=st; off=st.agora-Date.now(); ultimoEstado=Date.now(); render();
+    if(S&&S.fase!==st.fase) sel=null; S=st; off=st.agora-Date.now(); ultimoEstado=Date.now(); if(view==='sala') render(); else miniUI();
   });
   meu.on('vivo',p=>{ if(p&&p.id) vivos[p.id]=Date.now() });
   meu.on('chat',p=>chatChegou(p));
 }
 setInterval(()=>{
-  if(!S||!net||view!=='sala'||S.cfg.treino) return;
+  if(!S||!net||!naSala()||S.cfg.treino) return;
   net.send('vivo',{id:ME.id});
   if(host||espectador) return;
   if(Date.now()-ultimoEstado<10000) return;
@@ -2286,7 +2316,7 @@ setInterval(()=>{
 function sairSala(msg){
   try{ if(S&&!host&&net&&!msg) act({tipo:'sair'}); if(S&&host&&net) net.send('fechou',{}) }catch(e){}
   if(S&&host&&!S.cfg.treino){ clearTimeout(salvarT); DB.put({codigo:S.codigo,host_id:S.hostId,host_nome:tec(S,S.hostId)?.nome||'Anfitrião',publica:false,fase:'fim',vagas:S.cfg.vagas,ocupadas:S.tecs.length,estado:S,atualizado:new Date().toISOString()}) }
-  pararRelogio(); clearTimeout(salvarT); sel=null; const n0=net; net=null; S=null; host=false; espectador=false; vivos={}; hOff=0; CHAT.length=0; chatUI(); view='home'; erroHome=msg||'';
+  pararRelogio(); clearTimeout(salvarT); sel=null; if(mini==='sala') mini=null; const n0=net; net=null; S=null; host=false; espectador=false; vivos={}; hOff=0; CHAT.length=0; chatUI(); view='home'; erroHome=msg||'';
   setTimeout(()=>{ try{ const r=n0&&n0.close(); if(r&&r.catch) r.catch(()=>{}) }catch(e){} },300);
   trocarUrl(location.pathname+(LOCAL?'?local=1&eu='+qs.get('eu'):'')); render(); carregarPublicas();
 }
@@ -2384,7 +2414,58 @@ const barra=(r,v)=>`<div class="bar"><span>${r}</span><i style="width:${Math.max
 function attrs(p){ if(S&&!(S.cfg.ovr||S.fase==='fim')) return '<p class="mut">Notas escondidas até o fim do campeonato.</p>';
   return `<div class="attrs">${barra('Ataque',p.at)}${barra('Defesa',p.df)}${barra('Três',p.tr)}${barra('Rebote',p.rb)}${barra('Passe',p.ps)}${barra('Velocidade',p.vel)}${barra('Decisão',p.clu)}</div>` }
 
-function render(){ render0(); animAposRender(); somSala(); chatUI(); abaVisivel() }
+function render(){ render0(); animAposRender(); somSala(); chatUI(); abaVisivel(); miniUI() }
+// ===== jogo minimizado: placar num canto enquanto a pessoa usa o resto do app =====
+let mini=null; // 'sala' ou {on:id}
+const naSala=()=>view==='sala'||mini==='sala';
+function miniConteudo(){
+  const n=now();
+  if(mini==='sala'&&S){
+    let t='', d='';
+    if(S.fase==='saguao'){ t=`Sala ${S.cfg.treino?'de treino':esc(S.codigo)}`; d=`${S.tecs.length} técnico${S.tecs.length>1?'s':''} na sala, esperando começar` }
+    else if((S.fase==='leilao'||S.fase==='flash')&&S.leilao){ const L=S.leilao, p=L.lotes[L.i]&&J(L.lotes[L.i]), lid=L.lider&&tec(S,L.lider), m=eu();
+      t=p?`${S.fase==='flash'?'Relâmpago':'Leilão'}: ${esc(p.nome)} <small>${p.ovr}</small>`:'Leilão';
+      d=n<L.pausa?'próximo jogador já vem':`${lid?`$${L.preco} de ${esc(lid.nome)}`:'sem lance ainda'} · ${Math.max(0,Math.ceil((L.fim-n)/1000))} s${m?` · você tem $${m.$}`:''}` }
+    else if(S.fase==='mercado'&&S.merc){ t='Mercado de trocas'; d=`fecha em ${Math.max(0,Math.ceil((S.merc.fim-n)/1000))} s` }
+    else if(S.fase==='escalacao'){ t='Escalação'; d='acerte o time antes do campeonato' }
+    else if(S.fase==='campeonato'&&S.camp){ const C=S.camp, g=C.jogos.find(x=>x.a===ME.id||x.b===ME.id)||C.jogos[0];
+      if(g&&!C.entre){ const A=tec(S,g.a), B=tec(S,g.b), inter=!g.fim&&n<g.pausa; t=`${esc(curto(A.nome))} <b>${g.pa} × ${g.pb}</b> ${esc(curto(B.nome))}`; d=`${esc(C.rodadaNome)} · ${g.fim?'final':inter?'intervalo':(g.q>4?'prorrogação':g.q+'º quarto')+' · '+relogio(g.t)}` }
+      else { t=esc(C.rodadaNome||'Campeonato'); d='entre um jogo e outro' } }
+    else if(S.fase==='fim'){ const c=tec(S,S.camp&&S.camp.campeao); t='Fim do campeonato'; d=c?`campeão: ${esc(c.nome)}`:'' }
+    return {t,d,abrir:'miniAbrir'};
+  }
+  if(mini&&mini.on){ const r=car.miniP; if(!r) return {t:'Partida online',d:'carregando…',abrir:'miniAbrir'};
+    const p=r.partida, ev=revelar(p,carNow()), u=ev[ev.length-1], cn=carNow();
+    const eu=r.lado==='b'?p.b:p.a, adv=r.lado==='b'?p.a:p.b, mi=u?(r.lado==='b'?u[4]:u[3]):0, de=u?(r.lado==='b'?u[3]:u[4]):0;
+    const fim=p.fim&&cn>=(p.fimEm||0);
+    return {t:`${esc(curto(eu.nome))} <b>${mi} × ${de}</b> ${esc(curto(adv.nome))}`,d:cn<p.inicio?`começa em ${mmss(p.inicio-cn)}`:fim?'final':u?`${u[0]>4?'prorrogação':u[0]+'º quarto'} · ${relogio(u[1])}`:'bola ao alto',abrir:'miniAbrir'};
+  }
+  return null;
+}
+function miniUI(){
+  let el=document.getElementById('mini');
+  const vis=(mini==='sala'&&S&&view!=='sala')||(mini&&mini.on&&!(view==='carreira'&&car.partidaId===mini.on));
+  document.body.classList.toggle('commini',!!vis);
+  if(!vis){ if(el) el.remove(); return }
+  const c=miniConteudo(); if(!c){ if(el) el.remove(); return }
+  if(!el){ el=document.createElement('div'); el.id='mini'; el.setAttribute('role','status'); el.setAttribute('aria-live','polite'); document.body.appendChild(el) }
+  const html=`<button class="mtxt" data-a="${c.abrir}" title="Voltar ao jogo"><span class="mt">${c.t}</span><small>${c.d}</small></button><button class="mx" data-a="miniFechar" aria-label="Fechar">✕</button>`;
+  if(el.dataset.h!==html){ el.innerHTML=html; el.dataset.h=html }
+  if(miniPip&&!miniPip.closed){ const b=miniPip.document.getElementById('pip'); if(b&&b.dataset.h!==html){ b.innerHTML=html; b.dataset.h=html } }
+}
+let miniPip=null;
+async function abrirPip(){ // janela flutuante do Chrome no computador (fica por cima de outros programas)
+  if(!window.documentPictureInPicture) return false;
+  try{ miniPip=await documentPictureInPicture.requestWindow({width:340,height:110});
+    const d=miniPip.document; [...document.styleSheets].forEach(ss=>{ try{ const st=d.createElement('style'); st.textContent=[...ss.cssRules].map(r=>r.cssText).join('\n'); d.head.appendChild(st) }catch(e){} });
+    d.body.className='pipbody'; d.body.innerHTML='<div id="pip" class="minicard"></div>';
+    d.body.addEventListener('click',e=>{ const b=e.target.closest('[data-a]'); if(!b) return; if(b.dataset.a==='miniFechar'){ miniPip.close(); return } window.focus(); acao(b) });
+    miniPip.addEventListener('pagehide',()=>{ miniPip=null });
+    miniUI(); return true }catch(e){ return false }
+}
+setInterval(()=>{ if(mini) miniUI() },1000);
+setInterval(async()=>{ if(mini&&mini.on&&!(view==='carreira'&&car.partidaId===mini.on)){ try{ const r=await capi('partida',{id:mini.on}); car.off=r.agora-Date.now(); car.miniP=r; if(r.partida.fim&&carNow()>(r.partida.fimEm||0)+60000) mini=null }catch(e){} } },8000);
+
 function abaVisivel(){ for(const n of document.querySelectorAll('.carabas,.abas')){ const on=n.querySelector('.on'); if(on&&n.scrollWidth>n.clientWidth){ const x=on.offsetLeft-n.offsetLeft-(n.clientWidth-on.offsetWidth)/2; if(Math.abs(n.scrollLeft-x)>20) n.scrollLeft=Math.max(0,x) } } }
 function render0(){
   const app=$('#app');
@@ -2453,7 +2534,7 @@ function abas(){
 }
 function telaSala(){
   const caiu=!host && Date.now()-ultimoEstado>8000;
-  const top=`<div class="salatop band"><div><span class="mut">Sala</span> <b class="code">${S.cfg.treino?'Treino':esc(S.codigo)}</b> · ${LIGAS[S.liga].nome}${espectador?' <span class="tag">assistindo</span>':''}</div>${abas()}<span class="topbtns"><button class="btn ghost sm" data-a="som" aria-label="Som">${SOM.mudo?'🔇':'🔊'}</button><button class="btn ghost sm" data-a="sair">Sair</button></span></div>${caiu?'<p class="aviso">O dono da sala parou de responder. Se não voltar em alguns segundos, o próximo técnico assume.</p>':''}${S.aviso&&now()<S.aviso.ate?`<p class="aviso ok">${esc(S.aviso.txt)}</p>`:''}`;
+  const top=`<div class="salatop band"><div><span class="mut">Sala</span> <b class="code">${S.cfg.treino?'Treino':esc(S.codigo)}</b> · ${LIGAS[S.liga].nome}${espectador?' <span class="tag">assistindo</span>':''}</div>${abas()}<span class="topbtns"><button class="btn ghost sm" data-a="miniSala" title="Continua rodando num cantinho enquanto você usa o resto do jogo">▁ Minimizar</button><button class="btn ghost sm" data-a="som" aria-label="Som">${SOM.mudo?'🔇':'🔊'}</button><button class="btn ghost sm" data-a="sair">Sair</button></span></div>${caiu?'<p class="aviso">O dono da sala parou de responder. Se não voltar em alguns segundos, o próximo técnico assume.</p>':''}${S.aviso&&now()<S.aviso.ate?`<p class="aviso ok">${esc(S.aviso.txt)}</p>`:''}`;
   const f={saguao:telaSaguao,leilao:telaLeilao,flash:telaLeilao,mercado:telaMercado,escalacao:telaEscalacao,campeonato:telaCamp,fim:telaFim}[S.fase];
   return top+f();
 }
@@ -2508,7 +2589,7 @@ function telaLeilao(){
   return `<section class="band leilao">
   <div class="lhead"><div><h2>${F?'Leilão-relâmpago · ':''}Jogador ${num} de ${L.lotes.length}</h2>${F?'<p class="mut">Só entra quem ainda tem vaga. Lance começa em $0 e o relógio é de 6 s.</p>':''}</div></div>
   <div class="lgrid">
-    <div class="meu">${m?`<div class="th"><b>${esc(m.nome)}</b><span class="din">$${m.$}</span></div><p class="mut">${livres(m)?`$${m.$} para ${livres(m)} vaga${livres(m)===1?'':'s'} · pode ir até $${mx}`:'Elenco completo'}</p>${quadra(m.el)}${bancoHTML(m.banco,m.bmax)}`:'<p class="mut">Você está assistindo.</p>'}</div>
+    <div class="meu">${m?`<div class="th"><b>${esc(m.nome)}</b><span class="din">$${m.$}</span></div><p class="mut">${livres(m)?`$${m.$} para ${livres(m)} vaga${livres(m)===1?'':'s'} · pode apostar tudo`:'Elenco completo'}</p>${quadra(m.el)}${bancoHTML(m.banco,m.bmax)}`:'<p class="mut">Você está assistindo.</p>'}</div>
     <div class="lote ${pausa?'pausa':''}">
       <div class="relogio"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="trilho"/><circle cx="60" cy="60" r="52" class="anel" id="anel"/></svg><b id="seg">${F?6:10}</b><span>segundos</span></div>
       <div class="jog">${avatar(p,96)}<span class="ovr">${ovrTxt(p)}<small>OVR</small></span></div>
@@ -2541,7 +2622,7 @@ function telaMercado(){
       ${aviso&&(mk.dou.length||mk.quero.length)?`<p class="erro">${esc(aviso)}</p>`:''}
       <button class="btn big" data-a="mkEnviar" ${valido?'':'disabled'}>Enviar proposta</button>`:''}`;
   }
-  return `<section class="band mercado"><div class="ehead"><div><h1>Mercado de trocas</h1><p class="mut">Troque jogadores e dinheiro. Cada elenco aceita até ${max} jogadores; vaga que sobrar vira reserva genérico.</p></div><p class="cron">Fecha em <b data-fim="${M.fim}">90</b> s</p></div>
+  return `<section class="band mercado"><div class="ehead"><div><h1>Mercado de trocas</h1><p class="mut">Troque jogadores e dinheiro. Cada elenco aceita até ${max} jogadores; vaga que sobrar vira reserva genérico.</p>${(S.preenchidos||[]).length?`<p class="aviso">Quem acabou o leilão sem dinheiro e com vaga ganhou jogadores que ninguém comprou: ${S.tecs.filter(t=>S.preenchidos.some(x=>x.tec===t.id)).map(t=>`<b>${esc(t.nome)}</b> (${S.preenchidos.filter(x=>x.tec===t.id).map(x=>esc(curto(J(x.pid).nome))).join(', ')})`).join('; ')}.</p>`:''}</div><p class="cron">Fecha em <b data-fim="${M.fim}">90</b> s</p></div>
   <div class="cgrid2"><div>${painel}</div>
   <aside class="resumo">${m?`<h3>Seu elenco · $${m.$}</h3>${quadra(m.el)}${bancoHTML(m.banco,m.bmax)}`:''}
     <h3>Propostas recebidas</h3>${rec.length?`<ul class="props">${rec.map(p=>`<li>${descr(p)}${p.st==='aberta'?`<div class="row"><button class="btn sm" data-a="responder" data-v="${p.id}" data-ok="1">Aceitar</button><button class="btn ghost sm" data-a="responder" data-v="${p.id}" data-ok="0">Recusar</button></div>`:`<em>${ST[p.st]}</em>`}</li>`).join('')}</ul>`:'<p class="mut">Nenhuma ainda.</p>'}
@@ -3072,13 +3153,13 @@ function passosPainel(){
 }
 function telaPainel(){
   const P=passosPainel(), sm=soloDe(), ligas=(car.mundos||[]).filter(x=>!x.mundo.solo), o=car.on;
-  const card=(k,ic,t,d,st,bt)=>`<div class="modo"><div class="mic" aria-hidden="true">${ic}</div><h3>${t}</h3><p>${d}</p>${st?`<p class="mst">${st}</p>`:''}<button class="btn${k==='cartola'?' ghost':''}" data-a="carHome" data-v="${k}">${bt}</button></div>`;
+  const card=(k,ic,t,d,st,bt)=>`<div class="modo"><div class="mic" aria-hidden="true">${ic}</div><h3>${t}</h3><p>${d}</p>${st?`<p class="mst">${st}</p>`:''}<button class="btn" data-a="carHome" data-v="${k}">${bt}</button></div>`;
   return `<section class="band"><h2>${P.length?'O que fazer agora':'Por onde começar'}</h2>
     ${P.length?`<div class="afazer">${P.slice(0,6).map(p=>`<div class="afz"><span class="pic" aria-hidden="true">${p.ic}</span><div><b>${p.t}</b><small>${p.d}</small></div>${p.b}</div>`).join('')}</div>`:'<p class="mut">Você ainda não tem time. O jeito mais rápido de começar é a carreira solo: você assume um time e joga quando quiser.</p>'}</section>
   <section class="band"><div class="modos">
     ${card('carreira','🏀','Minha carreira','Você assume um time fraco da G League e leva até a NBA, contra bots, no seu tempo. O dono cobra metas e pode te demitir.',sm?`${esc(sm.time.nome)} · ${DIVN[sm.time.div]} · temporada ${sm.mundo.temporada}`:'',sm?'Continuar':'Começar carreira')}
     ${card('ligas','🏆','Ligas com amigos','Cada amigo assume uma franquia na mesma liga. Rodadas automáticas, mercado com jogador único, trocas e amistosos entre vocês.',ligas.length?`${ligas.length} liga${ligas.length>1?'s':''}`:'',ligas.length?'Minhas ligas':'Criar ou entrar')}
-    ${card('cartola','📊','Cartola NBA','Escale jogadores reais da NBA com um orçamento. Os pontos vêm das estatísticas dos jogos de verdade.','','Em breve')}
+    ${card('cartola','📊','Cartola NBA','Escale jogadores reais da NBA com um orçamento. Os pontos vêm das estatísticas dos jogos de verdade.','','Abrir o Cartola')}
     ${card('online','⚡','Online','Partida rápida contra alguém do seu nível, copas de hora em hora e o ranking de técnicos.',o&&o.times.length?`nota ${Math.max(...o.times.map(t=>t.elo||1000))}`:'','Jogar online')}
   </div></section>`;
 }
@@ -3297,7 +3378,7 @@ function telaPartida(){
   const voltar='<button class="voltar" data-a="onVoltar">← Voltar</button>';
   if(!car.p) return `<section class="band">${voltar}<p class="mut">Carregando…</p></section>`;
   const {partida:p,lado}=car.p;
-  return `<section class="band partida">${voltar}<div id="aoVivo">${aoVivoHTML()}</div>${lado&&!p.fim?editorOrdem():''}</section>`;
+  return `<section class="band partida"><div class="row" style="justify-content:space-between">${voltar}${!(p.fim&&carNow()>=(p.fimEm||0))?`<button class="btn ghost sm" data-a="miniOn" data-v="${esc(p.id)}">▁ Minimizar</button>`:''}</div><div id="aoVivo">${aoVivoHTML()}</div>${lado&&!p.fim?editorOrdem():''}</section>`;
 }
 function aoVivoHTML(){
   const {partida:p,lado}=car.p, n=carNow(), ev=revelar(p,n), ult=ev[ev.length-1];
@@ -3731,9 +3812,14 @@ document.addEventListener('change',e=>{
 });
 function acao(b){
   const a=b.dataset.a, v=b.dataset.v;
+  if(mini==='sala'&&S&&['criar','confirmarCriar','treino','entrar','rapido','jogarRapido','entrarPub'].includes(a)){ mini=null; sairSala() }
   if(a==='carreira'){ carIniciar(); return }
   if(view==='carreira' && carAcao(a,b)) return;
   if(a==='criar'||a==='treino'){ if(!pegaNome()) return; criarSala({liga:b.dataset.liga,formato:'mm',porTec:7,ovr:true,publica:true,treino:a==='treino',elenco:5,dur:'normal'}) }
+  else if(a==='miniSala'){ mini='sala'; view='home'; render(); carregarPublicas(); if(window.documentPictureInPicture&&!miniPip&&matchMedia('(min-width:900px)').matches) abrirPip() }
+  else if(a==='miniOn'){ mini={on:v}; car.miniP=car.p; const voltar=car.mundo&&car.d; pararPolls(); car.partidaId=null; car.p=null; if(voltar) render(); else abrirHome('painel'); if(window.documentPictureInPicture&&!miniPip&&matchMedia('(min-width:900px)').matches) abrirPip() }
+  else if(a==='miniAbrir'){ if(mini==='sala'&&S){ mini=null; view='sala'; render() } else if(mini&&mini.on){ const id=mini.on; mini=null; view='carreira'; abrirPartida(id) } if(miniPip){ try{ miniPip.close() }catch(e){} miniPip=null } }
+  else if(a==='miniFechar'){ if(mini==='sala'){ mini=null; view='sala'; render() } else { mini=null; car.miniP=null; render() } if(miniPip){ try{ miniPip.close() }catch(e){} miniPip=null } }
   else if(a==='home'){ clearInterval(car.poll); pararPolls(); view='home'; render(); carregarPublicas() }
   else if(a==='cfg'){ const k=b.dataset.k; criarCfg[k]= v==='true'?true:v==='false'?false:/^\d+$/.test(v)?+v:v;
     if(k==='elenco') criarCfg.porTec=criarCfg.elenco>5?13:7; render() }
@@ -3803,7 +3889,7 @@ document.addEventListener('keydown',e=>{
   if(view==='carreira') document.querySelectorAll('[data-carfim]').forEach(el=>{ const t=tempoTxt(+el.dataset.carfim-carNow()); if(el.textContent!==t) el.textContent=t });
   requestAnimationFrame(raf);
 })();
-setInterval(()=>{ if(S&&!host&&view==='sala'&&Date.now()-ultimoEstado>15000){ render(); net&&net.send('oi',{}) } },5000);
+setInterval(()=>{ if(S&&!host&&naSala()&&Date.now()-ultimoEstado>15000){ render(); net&&net.send('oi',{}) } },5000);
 // mercado: limpar rascunho se a fase mudou ou o parceiro sumiu
 setInterval(()=>{ if(mk.para && (!S||S.fase!=='mercado'||!tec(S,mk.para))){ mk={para:null,dou:[],quero:[],dd:0,dq:0} } },1000);
 
