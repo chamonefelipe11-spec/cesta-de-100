@@ -2,7 +2,7 @@
 const RAW_ATUAL = `
 Nikola Jokić|DEN|C|98|uni
 Shai Gilgeous-Alexander|OKC|PG/SG|97|cri
-Giannis Antetokounmpo|MIL|PF/C|95|pin
+Giannis Antetokounmpo|MIA|PF/C|95|pin
 Victor Wembanyama|SAS|C/PF|95|pro
 Luka Dončić|LAL|PG/SG|95|cri
 Anthony Edwards|MIN|SG/SF|93|cri
@@ -11,9 +11,9 @@ Donovan Mitchell|CLE|SG/PG|91|cri
 Kevin Durant|HOU|SF/PF|91|cri
 Stephen Curry|GSW|PG|90|ati
 Cade Cunningham|DET|PG|90|arm
-Kawhi Leonard|LAC|SF|90|two
-Jaylen Brown|BOS|SG/SF|90|cri
-LeBron James|LAL|SF/PF|89|uni
+Kawhi Leonard|TOR|SF|90|two
+Jaylen Brown|PHI|SG/SF|90|cri
+LeBron James|PHI|SF/PF|87|uni
 Tyrese Maxey|PHI|PG/SG|89|cri
 Jalen Brunson|NYK|PG|89|cri
 Devin Booker|PHX|SG|89|cri
@@ -38,13 +38,13 @@ Amen Thompson|HOU|SF/SG|86|def
 Austin Reaves|LAL|SG|86|cri
 Tyrese Haliburton|IND|PG|85|arm
 James Harden|CLE|PG|85|arm
-LaMelo Ball|CHA|PG|85|arm
-Ja Morant|MEM|PG|85|cri
+LaMelo Ball|MIN|PG|85|arm
+Ja Morant|POR|PG|85|cri
 Zion Williamson|NOP|PF|85|pin
-Julius Randle|MIN|PF|85|cri
+Julius Randle|BKN|PF|85|cri
 Jalen Duren|DET|C|85|pin
 Desmond Bane|ORL|SG|85|ati
-Tyler Herro|MIA|SG|85|ati
+Tyler Herro|MIL|SG|85|ati
 Domantas Sabonis|SAC|C|85|uni
 Cooper Flagg|DAL|SF/PF|85|two
 Anthony Davis|WAS|PF/C|88|pro
@@ -54,7 +54,7 @@ Derrick White|BOS|SG/PG|84|two
 Mikal Bridges|NYK|SF/SG|84|two
 OG Anunoby|NYK|SF|84|def
 Michael Porter Jr.|BKN|SF|84|ati
-Brandon Ingram|TOR|SF|84|cri
+Brandon Ingram|LAC|SF|84|cri
 Trey Murphy III|NOP|SF|84|ati
 Brandon Miller|CHA|SF|84|ati
 Rudy Gobert|MIN|C|84|pro
@@ -62,11 +62,11 @@ Jaren Jackson Jr.|UTA|PF/C|85|pro
 Dyson Daniels|ATL|SG/PG|83|def
 Darius Garland|LAC|PG|83|arm
 Zach LaVine|SAC|SG|83|ati
-Norman Powell|MIA|SG|83|ati
+Norman Powell|CHI|SG|83|ati
 Jarrett Allen|CLE|C|83|pin
 Ivica Zubac|IND|C|82|pin
 Kristaps Porziņģis|GSW|C|82|str
-Paul George|PHI|SF|82|two
+Paul George|BOS|SF|82|two
 Myles Turner|MIL|C|82|str
 Josh Giddey|CHI|PG|82|arm
 Stephon Castle|SAS|PG/SG|82|two
@@ -79,76 +79,82 @@ Aaron Gordon|DEN|PF|82|two
 Shaedon Sharpe|POR|SG|81|cri
 Nickeil Alexander-Walker|ATL|SG|82|two
 Jalen Green|PHX|SG|81|cri
-DeMar DeRozan|SAC|SF/SG|81|cri
+DeMar DeRozan|DEN|SF/SG|79|cri
 Josh Hart|NYK|SG/SF|81|uni
 Keegan Murray|SAC|PF/SF|81|two
 Cam Johnson|DEN|SF|81|ati
 Ausar Thompson|DET|SF|81|def
 Onyeka Okongwu|ATL|C|81|pro
 Isaiah Hartenstein|OKC|C|81|pin
-Walker Kessler|UTA|C|81|pro
+Walker Kessler|LAL|C|81|pro
 Donovan Clingan|POR|C|81|pro
 Alex Sarr|WAS|C|81|pro
-Kel'el Ware|MIA|C|81|pro
-Naz Reid|MIN|PF/C|81|str
+Kel'el Ware|MIL|C|81|pro
+Naz Reid|CHA|PF/C|81|str
 Jalen Suggs|ORL|PG|80|def
 Dejounte Murray|NOP|PG|80|arm
 Fred VanVleet|HOU|PG|80|arm
 Immanuel Quickley|TOR|PG|80|ati
-Coby White|CHI|PG/SG|80|ati
-Anfernee Simons|BOS|SG|80|ati
+Coby White|CHA|PG/SG|80|ati
+Anfernee Simons|PHI|SG|80|ati
 Payton Pritchard|BOS|PG|80|ati
 Jrue Holiday|POR|PG|80|def
 CJ McCollum|ATL|SG|80|ati
 Christian Braun|DEN|SG|80|two
 Herbert Jones|NOP|SF|80|def
 Cam Thomas|BKN|SG|80|cri
-Quentin Grimes|PHI|SG|80|ati
-Peyton Watson|DEN|SF|80|def
+Quentin Grimes|LAL|SG|80|ati
+Peyton Watson|CLE|SF|80|def
 Toumani Camara|POR|SF|80|def
 Dillon Brooks|PHX|SF|80|def
 Tari Eason|HOU|PF|80|def
 Matas Buzelis|CHI|SF/PF|80|two
-Bennedict Mathurin|LAC|SG|80|cri
+Bennedict Mathurin|NOP|SG|80|cri
 Andrew Wiggins|MIA|SF|80|two
-John Collins|LAC|PF|80|str
-Jerami Grant|POR|PF|80|str
-Nikola Vučević|CHI|C|80|str
+John Collins|DET|PF|80|str
+Jerami Grant|MEM|PF|80|str
+Nikola Vučević|ORL|C|80|str
 Jakob Poeltl|TOR|C|80|pin
 Dereck Lively II|DAL|C|80|pro
 Mark Williams|PHX|C|80|pin
 Zach Edey|MEM|C|80|pin
-Deandre Ayton|LAL|C|80|pin
+Deandre Ayton|WAS|C|80|pin
 VJ Edgecombe|PHI|SG|80|two
 Jaden Ivey|DET|SG|79|cri
-Luguentz Dort|OKC|SG/SF|79|def
+Luguentz Dort|ATL|SG/SF|79|def
 Alex Caruso|OKC|SG|79|def
 Cason Wallace|OKC|PG/SG|79|def
 Jordan Poole|NOP|SG|79|cri
-Rui Hachimura|LAL|PF|79|ati
+Rui Hachimura|LAC|PF|79|ati
 Draymond Green|GSW|PF|79|def
 Daniel Gafford|DAL|C|79|pin
-Mitchell Robinson|NYK|C|79|pro
+Mitchell Robinson|BOS|C|79|pro
 Derik Queen|NOP|C|79|pin
 Ryan Rollins|MIL|PG|79|two
 Dylan Harper|SAS|PG|78|cri
 Ace Bailey|UTA|SF|78|cri
-Zaccharie Risacher|ATL|SF|78|ati
+Zaccharie Risacher|DAL|SF|78|ati
 Jaylen Wells|MEM|SF|78|two
-Collin Sexton|CHA|PG|78|cri
-Russell Westbrook|SAC|PG|78|arm
-Kelly Oubre Jr.|PHI|SF|78|two
-Jonas Valančiūnas|DEN|C|78|pin
-Nic Claxton|BKN|C|78|pro
+Collin Sexton|LAL|PG|78|cri
+Cameron Boozer|MEM|PF/C|80|uni
+Kelly Oubre Jr.|IND|SF|78|two
+Darryn Peterson|UTA|PG/SG|80|cri
+Nic Claxton|CHI|C|78|pro
 Brook Lopez|LAC|C|78|str
 Kyle Kuzma|MIL|PF|77|cri
-Klay Thompson|DAL|SG|77|ati
+Klay Thompson|MIA|SG|76|ati
 Al Horford|GSW|C|77|str
 Jusuf Nurkić|UTA|C|77|pin
 Moussa Diabaté|CHA|C|77|pin
-Mike Conley|MIN|PG|76|ati
+Mike Conley|BOS|PG|74|ati
 Steven Adams|HOU|C|76|pin
 Bradley Beal|LAC|SG|76|ati
+AJ Dybantsa|WAS|SF/PF|81|cri
+Caleb Wilson|CHI|PF/SF|77|two
+Keaton Wagler|LAC|SG/PG|76|ati
+Mikel Brown Jr.|BKN|PG|76|arm
+Darius Acuff Jr.|SAC|PG|76|cri
+Kingston Flemings|ATL|PG|75|arm
 `;
 
 const RAW_LENDAS = `
@@ -272,7 +278,7 @@ function parseLiga(raw, pref){
 const _ATUAL=parseLiga(RAW_ATUAL,'a'), _LENDAS=parseLiga(RAW_LENDAS,'l');
 const _MISTO=[..._LENDAS, ..._ATUAL.filter(p=>!_LENDAS.some(l=>l.nome===p.nome))];
 const LIGAS = {
-  atual:{nome:'NBA hoje',desc:`${_ATUAL.length} jogadores da temporada 2025-26, de Jokić a Wembanyama.`,jog:_ATUAL},
+  atual:{nome:'NBA hoje',desc:`${_ATUAL.length} jogadores da temporada 2026-27, de Jokić a Dybantsa.`,jog:_ATUAL},
   lendas:{nome:'Lendas + NBA hoje',desc:`${_MISTO.length} jogadores: Jordan, Magic, Bird, Kobe e Shaq no auge, junto com o elenco atual da NBA.`,jog:_MISTO}
 };
 const JOG = {}; for(const k in LIGAS) for(const p of LIGAS[k].jog) JOG[p.id]=p;
