@@ -1291,7 +1291,7 @@ async function avancarPartida(db,p,agora,copa){
     jogarQuarto(S,g);
     p.qfeitos++; p.prox=p.inicio+p.qfeitos*p.quarto; mudou=true;
     if(g.fim){ p.fim=true; p.status='fim'; p.vencedor=g.pa>g.pb?'a':'b'; p.placar=[g.pa,g.pb]; p.fimEm=T+Math.round(p.quarto*.85);
-      const A=p.a,B=p.b,k=(p.tipo==='amistosa'||p.liga)?0:(A.bot||B.bot)?12:(p.tipo==='amistoso'?16:24),dl=deltaElo(A.elo||ELO0,B.elo||ELO0,p.vencedor==='a',k); p.elo={a:A.bot?0:dl,b:B.bot?0:-dl} }
+      const A=p.a,B=p.b,k=p.tipo==='amistosa'?0:(A.bot||B.bot)?12:(p.tipo==='amistoso'?16:24),dl=deltaElo(A.elo||ELO0,B.elo||ELO0,p.vencedor==='a',k); p.elo={a:A.bot?0:dl,b:B.bot?0:-dl} }
     if(g.log.length>420) g.log=g.log.slice(-420);
   }
   return mudou;
@@ -1307,8 +1307,9 @@ async function posJogo(db,p,agora){
       const W=times.find(x=>x.id===(va?A:B).time_id), L=times.find(x=>x.id===(va?B:A).time_id); if(!W||!L) return {salvar:[]};
       const h=hojeBRT(agora), dia=`${h.y}-${h.m}-${h.d}`; if(!W.amDia||W.amDia.d!==dia) W.amDia={d:dia,n:0};
       let ganho=0; if(W.amDia.n<AMISTOSOS_PAGOS){ ganho=Math.max(1,Math.round((PREMIO[W.div]||PREMIO[3]).v*.5)); W.caixa+=ganho; W.amDia.n++ }
+      for(const [t,dl,g] of [[W,va?p.elo?.a:p.elo?.b,true],[L,va?p.elo?.b:p.elo?.a,false]]){ t.elo=(t.elo||ELO0)+(dl||0); t.on=t.on||{v:0,d:0}; if(g) t.on.v++; else t.on.d++ }
       const pl=p.placar||[0,0]; noticia(m,`Amistoso: ${W.nome} venceu o ${L.nome} por ${Math.max(...pl)} a ${Math.min(...pl)}${ganho?` e levou $${ganho}`:''}.`,Math.max(agora,p.fimEm||0)); // só aparece quando o jogo acaba na tela
-      return {salvar:[W]} }) }catch(e){}
+      return {salvar:[W,L]} }) }catch(e){}
     return;
   }
   if(!p.elo||p.tipo==='amistosa') return;

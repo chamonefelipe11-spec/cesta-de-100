@@ -241,6 +241,30 @@ details.regras summary{flex-wrap:wrap;row-gap:2px}
 body.comdock{padding-bottom:76px}
 @media(min-width:761px){.filtros .seg.sm{display:flex;flex-wrap:wrap;gap:6px}.filtros .seg.sm button{flex:0 0 auto;padding:6px 14px}}
 @media(max-width:760px){.abas{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent)}.abas>*:last-child{margin-right:20px}.abas::-webkit-scrollbar{display:none}.abas>*{flex:0 0 auto}}
+
+/* filtros do mercado */
+.filtros{display:grid;gap:10px;margin:4px 0 16px}
+.filtros .fg{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.filtros .fg>span{font:600 12px Inter;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);min-width:72px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{font:500 14px Inter;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:999px;padding:6px 14px;min-height:34px;cursor:pointer;transition:background .15s,border-color .15s}
+.chips button:hover{border-color:var(--ball)}
+.chips button.on{background:var(--ball);border-color:var(--ball);color:#fff;font-weight:600}
+@media(max-width:560px){.filtros .fg{gap:6px}.filtros .fg>span{min-width:0;flex-basis:100%}.chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.chips::-webkit-scrollbar{display:none}.chips button{flex:0 0 auto}}
+/* selects */
+select,.form select,.desf select,.pline select{appearance:none;-webkit-appearance:none;background-color:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 34px 8px 12px;font:500 14px Inter;min-height:38px;cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23e2621b' stroke-width='2'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
+select:hover,select:focus,.form select:focus{border-color:var(--ball);outline:none}
+select option{background:var(--card);color:var(--ink)}
+/* ranking */
+.tabwrap{overflow-x:auto}
+.tab.rank{min-width:560px}
+.tab.rank th:nth-child(2),.tab.rank td:nth-child(2),.tab.rank th:nth-child(3),.tab.rank td:nth-child(3){text-align:left}
+.tab.rank td:first-child{width:2.5em;color:var(--mut)}.tab.rank td:nth-child(2) small{display:block;font-size:12px;margin-left:16px}
+.tab.rank td:last-child{text-align:right}
+.tab.rank th:nth-child(6),.tab.rank td:nth-child(6){text-align:left}
+@media(max-width:560px){.pline{grid-template-columns:minmax(0,1fr) auto}.pline>div:first-child{grid-column:1/-1}.pline select{width:100%}}
+.sotec{display:none}@media(max-width:560px){.tab.rank{min-width:0}.tab.rank th:nth-child(3),.tab.rank td:nth-child(3),.tab.rank th:nth-child(6),.tab.rank td:nth-child(6){display:none}.sotec{display:inline}.tab.rank td:last-child .btn{padding:6px 10px}.tab.rank th,.tab.rank td{white-space:nowrap}.tab.rank td:nth-child(2){white-space:normal}}
 </style><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#e2621b"><link rel="apple-touch-icon" href="icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
@@ -1541,7 +1565,7 @@ async function avancarPartida(db,p,agora,copa){
     jogarQuarto(S,g);
     p.qfeitos++; p.prox=p.inicio+p.qfeitos*p.quarto; mudou=true;
     if(g.fim){ p.fim=true; p.status='fim'; p.vencedor=g.pa>g.pb?'a':'b'; p.placar=[g.pa,g.pb]; p.fimEm=T+Math.round(p.quarto*.85);
-      const A=p.a,B=p.b,k=(p.tipo==='amistosa'||p.liga)?0:(A.bot||B.bot)?12:(p.tipo==='amistoso'?16:24),dl=deltaElo(A.elo||ELO0,B.elo||ELO0,p.vencedor==='a',k); p.elo={a:A.bot?0:dl,b:B.bot?0:-dl} }
+      const A=p.a,B=p.b,k=p.tipo==='amistosa'?0:(A.bot||B.bot)?12:(p.tipo==='amistoso'?16:24),dl=deltaElo(A.elo||ELO0,B.elo||ELO0,p.vencedor==='a',k); p.elo={a:A.bot?0:dl,b:B.bot?0:-dl} }
     if(g.log.length>420) g.log=g.log.slice(-420);
   }
   return mudou;
@@ -1557,8 +1581,9 @@ async function posJogo(db,p,agora){
       const W=times.find(x=>x.id===(va?A:B).time_id), L=times.find(x=>x.id===(va?B:A).time_id); if(!W||!L) return {salvar:[]};
       const h=hojeBRT(agora), dia=`${h.y}-${h.m}-${h.d}`; if(!W.amDia||W.amDia.d!==dia) W.amDia={d:dia,n:0};
       let ganho=0; if(W.amDia.n<AMISTOSOS_PAGOS){ ganho=Math.max(1,Math.round((PREMIO[W.div]||PREMIO[3]).v*.5)); W.caixa+=ganho; W.amDia.n++ }
+      for(const [t,dl,g] of [[W,va?p.elo?.a:p.elo?.b,true],[L,va?p.elo?.b:p.elo?.a,false]]){ t.elo=(t.elo||ELO0)+(dl||0); t.on=t.on||{v:0,d:0}; if(g) t.on.v++; else t.on.d++ }
       const pl=p.placar||[0,0]; noticia(m,`Amistoso: ${W.nome} venceu o ${L.nome} por ${Math.max(...pl)} a ${Math.min(...pl)}${ganho?` e levou $${ganho}`:''}.`,Math.max(agora,p.fimEm||0)); // só aparece quando o jogo acaba na tela
-      return {salvar:[W]} }) }catch(e){}
+      return {salvar:[W,L]} }) }catch(e){}
     return;
   }
   if(!p.elo||p.tipo==='amistosa') return;
@@ -2509,7 +2534,7 @@ function carAmistosos(){
       <select id="amQ-${esc(t.id)}" aria-label="Quando"><option value="agora" selected>agora (quando ele aceitar)</option><option value="5">daqui a 5 min</option><option value="30">daqui a 30 min</option><option value="60">daqui a 1 h</option><option value="21h">hoje às 21h</option></select>
       <button class="btn sm" data-a="amDesafiar" data-v="${esc(t.id)}">Desafiar</button></div>`).join('')
       :`<p class="mut">Ainda não tem outro técnico nesta liga. Chame a turma pelo botão "Chamar amigos" lá em cima.</p>`}
-  </div><aside class="resumo"><h3>Como funciona</h3><ul class="lista"><li>Com "agora", o jogo começa 20 segundos depois que o outro técnico aceitar. Se ele não responder em 10 minutos, o convite cai.</li><li>Com horário marcado, ele precisa aceitar antes do horário.</li><li>O jogo é ao vivo, com quartos de 3 minutos, e dá para mexer no time durante a partida.</li><li>Não conta na tabela da liga nem no ranking.</li><li>Quem vence leva metade do prêmio de uma vitória na liga (hoje, $${ganho} para você). Só os 3 primeiros amistosos vencidos no dia pagam.</li></ul></aside></div>`;
+  </div><aside class="resumo"><h3>Como funciona</h3><ul class="lista"><li>Com "agora", o jogo começa 20 segundos depois que o outro técnico aceitar. Se ele não responder em 10 minutos, o convite cai.</li><li>Com horário marcado, ele precisa aceitar antes do horário.</li><li>O jogo é ao vivo, com quartos de 3 minutos, e dá para mexer no time durante a partida.</li><li>Conta no ranking de técnicos (nota e V-D), mas não na tabela da liga.</li><li>Quem vence leva metade do prêmio de uma vitória na liga (hoje, $${ganho} para você). Só os 3 primeiros amistosos vencidos no dia pagam.</li></ul></aside></div>`;
 }
 async function carAmCarregar(){ const m=car.d&&car.d.mundo; if(!m) return; const r=await capi('online',{}); car.amL=(r.partidas||[]).filter(p=>p.fase==='Amistoso da liga'&&(p.a.mundo_id===m.id||p.b.mundo_id===m.id)) }
 // ===== Trocas entre técnicos =====
@@ -2554,12 +2579,15 @@ function carMercado(){
   if(F.livres) L=L.filter(id=>!donoDe[id]);
   if(F.pos) L=L.filter(id=>J(id).pos.includes(F.pos));
   const preco=id=>donoDe[id]?precoBot(id):valorJ(id);
-  if(F.max) L=L.filter(id=>preco(id)<=+F.max);
+  if(F.max) L=L.filter(id=>preco(id)<=(F.max==='caixa'?meu.caixa:+F.max));
   L.sort(F.ordem==='preco'?(a,b)=>preco(a)-preco(b):(a,b)=>J(b).ovr-J(a).ovr);
   const cheio=meu.elenco.length>=ELENCO_MAX;
-  return `<div class="filtros"><div class="seg sm">${['','PG','SG','SF','PF','C'].map(p=>`<button class="${F.pos===p?'on':''}" data-a="carFiltro" data-k="pos" data-v="${p}">${p?POSN[p]:'Todas'}</button>`).join('')}</div>
-    <div class="seg sm">${[['','Qualquer preço'],[String(meu.caixa),`Até $${meu.caixa} (cabe no caixa)`],['20','Até $20']].map(([v,n])=>`<button class="${F.max===v?'on':''}" data-a="carFiltro" data-k="max" data-v="${v}">${n}</button>`).join('')}</div>
-    <div class="seg sm"><button class="${!F.livres?'on':''}" data-a="carFiltro" data-k="livres" data-v="">Livres e bots</button><button class="${F.livres?'on':''}" data-a="carFiltro" data-k="livres" data-v="1">Só livres</button><button class="${F.ordem==='preco'?'on':''}" data-a="carFiltro" data-k="ordem" data-v="${F.ordem==='preco'?'ovr':'preco'}">${F.ordem==='preco'?'Ordenar por nota':'Ordenar por preço'}</button></div></div>
+  const chip=(k,v,n,on)=>`<button class="${on?'on':''}" data-a="carFiltro" data-k="${k}" data-v="${v}" aria-pressed="${!!on}">${n}</button>`;
+  return `<div class="filtros">
+    <div class="fg"><span>Posição</span><div class="chips">${['','PG','SG','SF','PF','C'].map(p=>chip('pos',p,p?POSN[p]:'Todas',F.pos===p)).join('')}</div></div>
+    <div class="fg"><span>Preço</span><div class="chips">${chip('max','','Qualquer',!F.max)}${chip('max','caixa',`Cabe no caixa ($${meu.caixa})`,F.max==='caixa')}${chip('max','20','Até $20',F.max==='20')}</div></div>
+    <div class="fg"><span>Mostrar</span><div class="chips">${chip('livres','','Livres e de bots',!F.livres)}${chip('livres','1','Só livres',F.livres)}</div></div>
+    <div class="fg"><span>Ordem</span><div class="chips">${chip('ordem','ovr','Nota',F.ordem!=='preco')}${chip('ordem','preco','Preço',F.ordem==='preco')}</div></div></div>
     <p class="mut">Caixa: <b>$${meu.caixa}</b> · elenco ${meu.elenco.length}/${ELENCO_MAX}. Cada jogador existe uma vez só por liga: se alguém tem, ninguém mais tem. Livre custa o valor de mercado; comprar de um time dos bots custa 40% a mais, e os bots não vendem os dois melhores do elenco. Vender devolve 60% do valor.</p>
     <div class="plist merc">${L.slice(0,80).map(id=>{ const p=J(id), o=donoDe[id], pr=preco(id), ev=d.mundo.evo[id]||0;
       return `<div class="prow">${avatar(p,32)}<div><b>${esc(p.nome)}</b><small>${p.pos.join('/')} · ${altTxt(p.alt)} · ${ARQ_NOME[p.arq]} · ${o?`no ${esc(o.nome)} (${DIVN[o.div]})`:'livre'}</small></div><span class="ov">${p.ovr}${ev?`<small class="${ev>0?'pos':'neg'}">${ev>0?'+':''}${ev}</small>`:''}</span><button class="btn sm" data-a="carComprar" data-v="${esc(id)}" ${cheio||pr>meu.caixa?'disabled':''}>$${pr}</button></div>` }).join('')||'<p class="mut">Ninguém com esses filtros.</p>'}</div>`;
@@ -2750,11 +2778,11 @@ function cartaoCopa(c,o){
 function telaRanking(){
   const L=car.rank, o=car.on; if(!L) return '<section class="band"><p class="mut">Carregando…</p></section>';
   const meus=o?o.times:[];
-  return `<section class="band"><h2>Ranking de técnicos</h2><p class="mut">A nota começa em 1000 e muda a cada jogo online: ganhar de quem tem nota alta vale mais. Desafie qualquer franquia de outro técnico para um amistoso; ele precisa aceitar antes do horário.</p>
-  <table class="tab rank"><thead><tr><th>#</th><th>Franquia</th><th>Técnico</th><th>Nota</th><th>V-D</th><th>Títulos</th><th></th></tr></thead><tbody>${L.map((t,i)=>{
+  return `<section class="band"><h2>Ranking de técnicos</h2><p class="mut">A nota começa em 1000 e muda a cada jogo online: ganhar de quem tem nota alta vale mais. Amistosos entre técnicos também contam. Desafie qualquer franquia de outro técnico: dá para jogar agora ou marcar um horário.</p>
+  <div class="tabwrap"><table class="tab rank"><thead><tr><th>#</th><th>Franquia</th><th>Técnico</th><th>Nota</th><th>V-D</th><th>Títulos</th><th></th></tr></thead><tbody>${L.map((t,i)=>{
     const meu=t.conta_id===car.conta?.id;
-    return `<tr class="${meu?'eu':''}"><td>${i+1}</td><td><i style="background:${esc(t.cor1)}"></i>${esc(t.nome)} <small class="mut">${esc(t.mundo)} · ${DIVN[t.div]||''}</small></td><td>${esc(t.tecnico)}</td><td><b>${t.elo}</b></td><td>${t.on.v}-${t.on.d}</td><td>${t.titulos||''}</td>
-    <td>${!meu&&meus.length?(car.desafiando===t.id?`<div class="row desf"><select id="desfTime">${meus.map(m=>`<option value="${esc(m.id)}">${esc(m.nome)}</option>`).join('')}</select><select id="desfQuando"><option value="agora" selected>agora (quando ele aceitar)</option><option value="5">em 5 min</option><option value="30">em 30 min</option><option value="60">em 1 hora</option><option value="21h">às 21h</option></select><button class="btn sm" data-a="onDesafiar" data-v="${esc(t.id)}">Mandar</button></div>`:`<button class="btn ghost sm" data-a="onDesafio" data-v="${esc(t.id)}">Desafiar</button>`):''}</td></tr>` }).join('')||'<tr><td colspan="7">Ninguém no ranking ainda.</td></tr>'}</tbody></table></section>`;
+    return `<tr class="${meu?'eu':''}"><td>${i+1}</td><td><i style="background:${esc(t.cor1)}"></i>${esc(t.nome)} <small class="mut">${esc(t.mundo)} · ${DIVN[t.div]||''}<span class="sotec"> · ${esc(t.tecnico)}</span></small></td><td>${esc(t.tecnico)}</td><td><b>${t.elo}</b></td><td>${t.on.v}-${t.on.d}</td><td>${t.titulos||''}</td>
+    <td>${!meu&&meus.length?(car.desafiando===t.id?`<div class="row desf"><select id="desfTime">${meus.map(m=>`<option value="${esc(m.id)}">${esc(m.nome)}</option>`).join('')}</select><select id="desfQuando"><option value="agora" selected>agora (quando ele aceitar)</option><option value="5">em 5 min</option><option value="30">em 30 min</option><option value="60">em 1 hora</option><option value="21h">às 21h</option></select><button class="btn sm" data-a="onDesafiar" data-v="${esc(t.id)}">Mandar</button></div>`:`<button class="btn ghost sm" data-a="onDesafio" data-v="${esc(t.id)}">Desafiar</button>`):''}</td></tr>` }).join('')||'<tr><td colspan="7">Ninguém no ranking ainda.</td></tr>'}</tbody></table></div></section>`;
 }
 function telaCopa(){
   const r=car.copa, voltar='<button class="voltar" data-a="onVoltar">← Voltar</button>';
