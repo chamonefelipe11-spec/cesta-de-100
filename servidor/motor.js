@@ -835,6 +835,12 @@ function criarMundoObj({nome,publico,ritmo,dono},agora){
   noticia(mundo,`Liga "${mundo.nome}" criada. A temporada 1 começa em breve.`,agora);
   return {mundo,times};
 }
+function forcaElenco(t){ return t.elenco.map(id=>J(id).ovr).sort((a,b)=>b-a).slice(0,8).reduce((s,x)=>s+x,0) }
+function soloPropostas(m,times){ // quem chama o técnico demitido: os 2 times mais fracos da divisão de baixo de onde ele estava
+  const S=m.estado.solo, ex=times.find(t=>t.nome===S.demitido.time&&!t.bot)||times.find(t=>t.conta_id);
+  const div=Math.min(3,(ex?ex.div:3)+(ex&&ex.div<3?1:0));
+  return times.filter(t=>t.bot&&t.div===div).sort((a,b)=>forcaElenco(a)-forcaElenco(b)).slice(0,2);
+}
 function noticia(m,txt,agora){ m.estado.noticias.unshift({t:agora,txt}); if(m.estado.noticias.length>40) m.estado.noticias.length=40 }
 function ajustarElencoBot(t){
   const tt={el:vazio(),banco:[],bmax:7}; tt.banco=t.elenco.slice();
@@ -852,6 +858,61 @@ function normalizarElenco(t){
   t.banco=t.banco.filter(id=>set.has(id)&&!usados.has(id)); t.banco.forEach(id=>usados.add(id));
   for(const id of t.elenco) if(!usados.has(id)) t.banco.push(id);
   t.bmax=ELENCO_MAX;
+}
+
+// ---------- carreira solo ----------
+const SOLO_LONGE=10*365*86400000;
+const CAPS=[
+  {id:'estreia',t:'Estreia',d:'Vença o seu primeiro jogo.',p:5},
+  {id:'reforco',t:'Reforço',d:'Contrate um jogador no mercado.',p:5},
+  {id:'embalado',t:'Embalado',d:'Vença 3 jogos seguidos.',p:8},
+  {id:'muralha',t:'Muralha',d:'Vença sofrendo menos de 85 pontos.',p:8},
+  {id:'gala',t:'Noite de gala',d:'Um jogador seu faz 35 pontos ou mais num jogo.',p:8},
+  {id:'acesso',t:'Acesso',d:'Termine entre os 2 primeiros da G League e suba para a Euroliga.',p:15},
+  {id:'atropelo',t:'Atropelo',d:'Vença um jogo por 25 pontos ou mais.',p:10},
+  {id:'sobrevive',t:'Pé na Europa',d:'Termine uma temporada da Euroliga sem cair.',p:10},
+  {id:'elite',t:'Chegou a hora',d:'Suba para a NBA.',p:25},
+  {id:'invicto5',t:'Rolo compressor',d:'Vença 5 jogos seguidos na NBA.',p:20},
+  {id:'anel',t:'O anel',d:'Seja campeão da NBA.',p:40},
+  {id:'dinastia',t:'Dinastia',d:'Ganhe 3 títulos da NBA.',p:60}
+];
+function metaSolo(div,temps){ // o que o dono pede na temporada
+  if(div===3) return {pos:4,txt:'Terminar entre os 4 primeiros da G League'};
+  if(div===2) return temps<1?{pos:6,txt:'Não cair: terminar entre os 6 primeiros da Euroliga'}:{pos:4,txt:'Brigar em cima: terminar entre os 4 primeiros da Euroliga'};
+  return temps<1?{pos:6,txt:'Se manter na NBA: terminar entre os 6 primeiros'}:temps<3?{pos:4,txt:'Terminar entre os 4 primeiros da NBA'}:{pos:2,txt:'Brigar pelo título: terminar entre os 2 primeiros da NBA'};
+}
+function soloNovo(div){ return {conf:70,compras:0,meta:metaSolo(div,0),tempsDiv:0,cap:0,caps:[],seq:0,vit:0,der:0,aneis:0,demitido:null,log:[]} }
+function soloLog(S,txt,agora){ S.log.unshift({t:agora,txt}); if(S.log.length>30) S.log.length=30 }
+function soloCap(m,t,ok,agora){ // ok(c) diz se o capítulo atual foi cumprido
+  const S=m.estado.solo; let k=0;
+  while(S.cap<CAPS.length&&k++<3){ const c=CAPS[S.cap]; if(!(ok(c.id)||(c.id==='reforco'&&S.compras>0)||(c.id==='dinastia'&&S.aneis>=3))) break;
+    S.caps.push({id:c.id,temp:m.temporada}); S.cap++; t.caixa+=c.p;
+    noticia(m,`Capítulo cumprido: "${c.t}". O dono liberou $${c.p} de bônus.`,agora); soloLog(S,`Capítulo "${c.t}" cumprido (+$${c.p}).`,agora) }
+}
+function soloAposJogo(m,t,j,agora){
+  const S=m.estado.solo; if(!S||S.demitido) return;
+  const souA=j.a===t.id, meus=souA?j.pa:j.pb, deles=souA?j.pb:j.pa, venceu=meus>deles;
+  if(venceu){ S.seq++; S.vit++; S.conf=Math.min(100,S.conf+3) } else { S.seq=0; S.der++; S.conf=Math.max(0,S.conf-(deles-meus>=20?5:3)) }
+  const top=Math.max(0,...Object.entries(j.box||{}).filter(([id])=>t.elenco.includes(id)).map(([,v])=>v));
+  soloCap(m,t,id=>venceu&&(id==='estreia'||(id==='embalado'&&S.seq>=3)||(id==='muralha'&&deles<85)||(id==='atropelo'&&meus-deles>=25)||(id==='invicto5'&&t.div===1&&S.seq>=5))||(id==='gala'&&top>=35),agora);
+  if(S.conf<=0) soloDemitir(m,t,'A diretoria perdeu a paciência com a sequência de derrotas.',agora);
+  else if(S.conf<=20&&!S.alerta){ S.alerta=true; noticia(m,`O dono do ${t.nome} está irritado. Mais derrotas e o técnico cai.`,agora) }
+  if(S.conf>30) S.alerta=false;
+}
+function soloDemitir(m,t,motivo,agora){
+  const S=m.estado.solo; S.demitido={temp:m.temporada,rodada:m.rodada,motivo,time:t.nome};
+  noticia(m,`${t.tecnico} foi demitido do ${t.nome}. ${motivo}`,agora); soloLog(S,`Demitido do ${t.nome}: ${motivo}`,agora);
+}
+function soloFimTemp(m,t,pos,div,sobe,desce,camp,agora){
+  const S=m.estado.solo; if(!S||S.demitido) return;
+  const cumpriu=pos<=S.meta.pos;
+  S.conf=Math.max(0,Math.min(100,S.conf+(cumpriu?22:-30)+(sobe?12:0)+(desce?-15:0)+(camp?10:0)));
+  soloLog(S,`Temporada ${m.temporada}: ${pos}º na ${DIVN[div]}. Meta "${S.meta.txt}" ${cumpriu?'cumprida':'não cumprida'}.`,agora);
+  if(camp&&div===1) S.aneis++;
+  soloCap(m,t,id=>(id==='acesso'&&div===3&&sobe)||(id==='sobrevive'&&div===2&&!desce)||(id==='elite'&&div===2&&sobe)||(id==='anel'&&div===1&&camp)||(id==='dinastia'&&S.aneis>=3),agora);
+  if(S.conf<=0){ soloDemitir(m,t,cumpriu?'A diretoria perdeu a confiança.':`A meta era "${S.meta.txt}" e o time terminou em ${pos}º.`,agora); return }
+  const novaDiv=div-(sobe?1:0)+(desce?1:0); S.tempsDiv=novaDiv===div?S.tempsDiv+1:0; S.meta=metaSolo(novaDiv,S.tempsDiv);
+  noticia(m,`Meta do dono para a temporada ${m.temporada+1}: ${S.meta.txt}.`,agora);
 }
 
 // ---------- simulação ----------
@@ -907,12 +968,14 @@ function passo(m,times,agora){
         TA.pf+=r.pa;TA.pa+=r.pb;TB.pf+=r.pb;TB.pa+=r.pa;
         const va=r.pa>r.pb; (va?TA:TB).v++; (va?TB:TA).d++;
         (va?A:B).caixa+=PREMIO[div].v; (va?B:A).caixa+=PREMIO[div].d;
-        jogos.push({mundo_id:m.id,temporada:m.temporada,rodada:m.rodada+1,div,a:ia,b:ib,pa:r.pa,pb:r.pb,q:r.q,box:r.box,pbp:r.pbp,la:r.la,lb:r.lb,quando:agora});
+        const jg={mundo_id:m.id,temporada:m.temporada,rodada:m.rodada+1,div,a:ia,b:ib,pa:r.pa,pb:r.pb,q:r.q,box:r.box,pbp:r.pbp,la:r.la,lb:r.lb,quando:agora}; jogos.push(jg);
+        if(m.estado.solo) for(const T of [A,B]) if(!T.bot) soloAposJogo(m,T,jg,agora);
       }
     }
     m.rodada++; m.prox+=m.ritmo*60000;
     if(m.rodada===ROD_TEMP) noticia(m,`Fim da temporada regular ${m.temporada}. Janela de transferências aberta até a virada.`,agora);
   } else fimTemporada(m,times,agora);
+  if(m.estado.solo) m.prox=agora+SOLO_LONGE;
   m.versao++;
   return {mundo:m,times,jogos};
 }
@@ -938,6 +1001,7 @@ function fimTemporada(m,times,agora){
     t.hist=t.hist||[]; t.hist.unshift({temp:m.temporada,div:d,pos:i+1,v:T.v,d:T.d,saldo:T.pf-T.pa,camp:i===0,sobe:sobem.includes(t),desce:descem.includes(t),ces:ces?{pid:ces[0],pts:ces[1]}:null});
     if(t.hist.length>30) t.hist.length=30; t.tpts={};
     if(i===0){ t.titulos=t.titulos||[]; t.titulos.push(`${DIVN[d]} · temporada ${m.temporada}`) } });
+  if(m.estado.solo) for(const d of [1,2,3]) c[d].forEach((t,i)=>{ if(!t.bot) soloFimTemp(m,t,i+1,d,sobem.includes(t),descem.includes(t),i===0,agora) });
   for(const t of sobem){ t.div--; t.caixa+=BONUS_SOBE; noticia(m,`${t.nome} sobe para a ${DIVN[t.div]}.`,agora) }
   for(const t of descem){ t.div++; noticia(m,`${t.nome} cai para a ${DIVN[t.div]}.`,agora) }
   m.estado.hist.unshift(reg); if(m.estado.hist.length>20) m.estado.hist.length=20;
@@ -1024,16 +1088,55 @@ async function api(db,acao,d,agora){
       const token=uid()+uid(); await db.criarSessao(token,c.id,agora); return {token,conta:{id:c.id,nome:c.nome}};
     }
     case 'eu': { const c=await auth(); const ts=await db.timesDaConta(c.id); const ms=[];
-      for(const t of ts){ const m=await db.mundo(t.mundo_id); if(m) ms.push({mundo:{id:m.id,nome:m.nome,codigo:m.codigo,temporada:m.temporada,rodada:m.rodada},time:publicoTime(t)}) }
+      for(const t of ts){ const m=await db.mundo(t.mundo_id); if(m&&!(m.estado.solo&&m.estado.solo.encerrada)) ms.push({mundo:{id:m.id,nome:m.nome,codigo:m.codigo,temporada:m.temporada,rodada:m.rodada,prox:m.prox,solo:!!m.estado.solo},time:publicoTime(t)}) }
       return {conta:{id:c.id,nome:c.nome},mundos:ms}; }
     case 'publicos': { const L=await db.mundosPublicos(); return {mundos:L.map(m=>({id:m.id,nome:m.nome,codigo:m.codigo,temporada:m.temporada,rodada:m.rodada,ritmo:m.ritmo,humanos:m.humanos||0}))} }
     case 'criarMundo': {
       const c=await auth(); const {mundo,times}=criarMundoObj({nome:d.nome,publico:d.publico,ritmo:d.ritmo,dono:c.id},agora);
       await db.criarMundo(mundo); await db.salvarTimes(times); return {mundo:{id:mundo.id,codigo:mundo.codigo}};
     }
+    case 'novaCarreira': {
+      const c=await auth(); const ts=await db.timesDaConta(c.id);
+      for(const t of ts){ const m0=await db.mundo(t.mundo_id); if(m0&&m0.estado.solo&&!m0.estado.solo.demitido&&!d.recomecar) erro('Você já tem uma carreira em andamento.') }
+      const nome=String(d.nomeTime||'').trim().slice(0,22); if(normN(nome).length<2) erro('Dê um nome para o seu time.');
+      const {mundo,times}=criarMundoObj({nome:`Carreira de ${c.nome}`.slice(0,30),publico:false,ritmo:1440,dono:c.id},agora);
+      mundo.prox=agora+SOLO_LONGE; mundo.estado.solo=soloNovo(3);
+      const alvo=classDiv(mundo,times,3).slice().sort((a,b)=>forcaElenco(a)-forcaElenco(b))[0];
+      const cores=Array.isArray(d.cores)?d.cores:[]; const hex=x=>/^#[0-9a-fA-F]{6}$/.test(x)?x:null;
+      Object.assign(alvo,{conta_id:c.id,bot:false,nome,tecnico:c.nome,sigla:(nome.replace(/[^A-Za-z]/g,'').slice(0,3).toUpperCase()||'FRA'),cor1:hex(cores[0])||alvo.cor1,cor2:hex(cores[1])||alvo.cor2,caixa:alvo.caixa+20,auto:true});
+      mundo.estado.noticias=[]; noticia(mundo,`${c.nome} assume o ${nome}, o elenco mais fraco da G League. O dono quer ver o time subir.`,agora);
+      noticia(mundo,`Meta da temporada 1: ${mundo.estado.solo.meta.txt}.`,agora);
+      if(d.recomecar) for(const t of ts){ const m0=await db.mundo(t.mundo_id); if(m0&&m0.estado.solo&&m0.dono===c.id){ const v0=m0.versao; m0.estado.solo.encerrada=true; m0.versao++; await db.salvarMundo(m0,v0); t.conta_id=null; t.bot=true; t.tecnico='Ex-técnico'; await db.salvarTimes([t]) } }
+      await db.criarMundo(mundo); await db.salvarTimes(times); return {mundo:{id:mundo.id}};
+    }
+    case 'jogarRodada': { const c=await auth();
+      for(let tent=0;tent<3;tent++){
+        const m=await db.mundo(String(d.mundo)); if(!m) erro('Carreira não encontrada.');
+        if(!m.estado.solo||m.dono!==c.id) erro('Só dá para adiantar rodada na sua carreira solo.');
+        if(m.estado.solo.demitido) erro('Você foi demitido. Aceite uma proposta ou comece outra carreira.');
+        const times=await db.times(m.id), v=m.versao, r=passo(m,times,agora);
+        if(!await db.salvarMundo(r.mundo,v)) continue;
+        await db.salvarTimes(r.times); if(r.jogos.length) await db.inserirJogos(r.jogos);
+        return {ok:true,rodada:m.rodada,temporada:m.temporada};
+      }
+      erro('A carreira está ocupada. Tente de novo.');
+    }
+    case 'aceitarProposta': { const c=await auth();
+      return await comLock(db,String(d.mundo),(m,times)=>{
+        const S=m.estado.solo; if(!S||m.dono!==c.id||!S.demitido) erro('Não há proposta para aceitar.');
+        const velho=times.find(t=>t.conta_id===c.id), novo=times.find(t=>t.id===String(d.time));
+        if(!novo||!novo.bot||!soloPropostas(m,times).some(t=>t.id===novo.id)) erro('Essa proposta não existe mais.');
+        if(velho) Object.assign(velho,{conta_id:null,bot:true,tecnico:BOTS[Math.floor(Math.random()*BOTS.length)]+' Bot',auto:true});
+        Object.assign(novo,{conta_id:c.id,bot:false,tecnico:c.nome,auto:true});
+        S.demitido=null; S.conf=50; S.seq=0; S.tempsDiv=0; S.meta=metaSolo(novo.div,0);
+        noticia(m,`${c.nome} é o novo técnico do ${novo.nome}. Meta: ${S.meta.txt}.`,agora); soloLog(S,`Assumiu o ${novo.nome} (${DIVN[novo.div]}).`,agora);
+        if(velho) melhorEscalacaoLista(velho);
+        return {ok:true,salvar:[novo,...(velho?[velho]:[])]};
+      }); }
     case 'entrarMundo': {
       const c=await auth(); const m0=await db.mundoPorCodigo(String(d.codigo||'').toUpperCase().trim()); if(!m0) erro('Não achei liga com esse código.');
       return await comLock(db,m0.id,(m,times)=>{
+        if(m.estado.solo) erro('Essa é a carreira solo de outra pessoa.');
         if(times.some(t=>t.conta_id===c.id)) return {mundo:{id:m.id}};
         const nome=String(d.nomeTime||'').trim().slice(0,22); if(normN(nome).length<2) erro('Dê um nome para a sua franquia.');
         let alvo=null; for(const div of [3,2,1]){ const bots=classDiv(m,times,div).filter(t=>t.bot); if(bots.length){ alvo=bots[bots.length-1]; break } }
@@ -1047,13 +1150,15 @@ async function api(db,acao,d,agora){
     }
     case 'ver': {
       let c=null; if(d.token) c=await db.contaPorToken(String(d.token));
+      if(d.token&&!c) erro('Faça login de novo.');
       const m=await avancarMundo(db,String(d.mundo),agora); if(!m) erro('Liga não encontrada.');
       const times=await db.times(m.id), meu=c&&times.find(t=>t.conta_id===c.id);
       const jogos=(await db.jogos(m.id,m.temporada)).filter(j=>j.rodada>=m.rodada-1||(meu&&(j.a===meu.id||j.b===meu.id)));
       return {agora,mundo:{id:m.id,nome:m.nome,codigo:m.codigo,publico:m.publico,ritmo:m.ritmo,temporada:m.temporada,rodada:m.rodada,prox:m.prox,dono:m.dono,versao:m.versao,
         tab:m.estado.tab,cal:m.estado.cal,evo:m.estado.evo,hist:m.estado.hist.slice(0,5),noticias:m.estado.noticias.slice(0,25)},
         times:times.map(publicoTime),jogos,meu:meu?meu.id:null,
-        trocas:meu?(m.estado.trocas||[]).filter(x=>x.de===meu.id||x.para===meu.id).slice(0,20):[]};
+        trocas:meu?(m.estado.trocas||[]).filter(x=>x.de===meu.id||x.para===meu.id).slice(0,20):[],
+        solo:m.estado.solo?{...m.estado.solo,propostas:m.estado.solo.demitido?soloPropostas(m,times).map(t=>t.id):[]}:null};
     }
     case 'proporTroca': { const c=await auth();
       return await comLock(db,String(d.mundo),(m,times)=>{
@@ -1110,6 +1215,7 @@ async function api(db,acao,d,agora){
         const salvar=[t];
         if(dono){ dono.elenco=dono.elenco.filter(x=>x!==pid); dono.caixa+=preco; normalizarElenco(dono); melhorEscalacaoLista(dono); salvar.push(dono) }
         noticia(m,`${c.nome} contratou ${J(pid).nome} por $${preco}${dono?` (do ${dono.nome})`:''}.`,agora);
+        if(m.estado.solo){ m.estado.solo.compras=(m.estado.solo.compras||0)+1; soloCap(m,t,()=>false,agora) }
         return {ok:true,salvar};
       }); }
     case 'vender': { const c=await auth();

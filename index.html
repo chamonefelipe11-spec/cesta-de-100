@@ -265,6 +265,25 @@ select option{background:var(--card);color:var(--ink)}
 .tab.rank th:nth-child(6),.tab.rank td:nth-child(6){text-align:left}
 @media(max-width:560px){.pline{grid-template-columns:minmax(0,1fr) auto}.pline>div:first-child{grid-column:1/-1}.pline select{width:100%}}
 .sotec{display:none}@media(max-width:560px){.tab.rank{min-width:0}.tab.rank th:nth-child(3),.tab.rank td:nth-child(3),.tab.rank th:nth-child(6),.tab.rank td:nth-child(6){display:none}.sotec{display:inline}.tab.rank td:last-child .btn{padding:6px 10px}.tab.rank th,.tab.rank td{white-space:nowrap}.tab.rank td:nth-child(2){white-space:normal}}
+
+/* painel e carreira */
+.hubnav{margin-top:4px}
+.subnav{padding-top:0}.subnav .chips,.subchips{margin-bottom:14px}
+.modos{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.modo{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:6px}
+.modo h3{margin:4px 0 0;font-size:20px}.modo p{margin:0;color:var(--mut);font-size:14px;line-height:1.45;flex:1}
+.modo .mst{flex:0;color:var(--ink);font-weight:600;font-size:13px}.modo .btn{margin-top:10px;align-self:flex-start}
+.mic{font-size:28px;line-height:1}
+.afazer{display:grid;gap:8px;margin:0 0 16px}
+.afz{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.afz b{display:block;font:600 15px Inter}.afz small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
+.pic{font-size:20px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center}
+.soloc{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:12px 0}
+.soloc .cartao{margin:0}.soloc h3{margin-top:0}
+.conf{height:10px;border-radius:99px;background:light-dark(#00000014,#ffffff1a);overflow:hidden;margin:8px 0 4px}.conf i{display:block;height:100%;border-radius:99px;transition:width .4s}
+.cartao.demitido{border-color:#d7263d}
+.mhead .btn.big{width:auto;min-width:240px}
+@media(max-width:560px){.afz{grid-template-columns:auto minmax(0,1fr)}.afz>.btn,.afz>.row{grid-column:1/-1;justify-self:start}.mhead .btn.big{width:100%}}
 </style><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#e2621b"><link rel="apple-touch-icon" href="icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
@@ -1109,6 +1128,12 @@ function criarMundoObj({nome,publico,ritmo,dono},agora){
   noticia(mundo,`Liga "${mundo.nome}" criada. A temporada 1 começa em breve.`,agora);
   return {mundo,times};
 }
+function forcaElenco(t){ return t.elenco.map(id=>J(id).ovr).sort((a,b)=>b-a).slice(0,8).reduce((s,x)=>s+x,0) }
+function soloPropostas(m,times){ // quem chama o técnico demitido: os 2 times mais fracos da divisão de baixo de onde ele estava
+  const S=m.estado.solo, ex=times.find(t=>t.nome===S.demitido.time&&!t.bot)||times.find(t=>t.conta_id);
+  const div=Math.min(3,(ex?ex.div:3)+(ex&&ex.div<3?1:0));
+  return times.filter(t=>t.bot&&t.div===div).sort((a,b)=>forcaElenco(a)-forcaElenco(b)).slice(0,2);
+}
 function noticia(m,txt,agora){ m.estado.noticias.unshift({t:agora,txt}); if(m.estado.noticias.length>40) m.estado.noticias.length=40 }
 function ajustarElencoBot(t){
   const tt={el:vazio(),banco:[],bmax:7}; tt.banco=t.elenco.slice();
@@ -1126,6 +1151,61 @@ function normalizarElenco(t){
   t.banco=t.banco.filter(id=>set.has(id)&&!usados.has(id)); t.banco.forEach(id=>usados.add(id));
   for(const id of t.elenco) if(!usados.has(id)) t.banco.push(id);
   t.bmax=ELENCO_MAX;
+}
+
+// ---------- carreira solo ----------
+const SOLO_LONGE=10*365*86400000;
+const CAPS=[
+  {id:'estreia',t:'Estreia',d:'Vença o seu primeiro jogo.',p:5},
+  {id:'reforco',t:'Reforço',d:'Contrate um jogador no mercado.',p:5},
+  {id:'embalado',t:'Embalado',d:'Vença 3 jogos seguidos.',p:8},
+  {id:'muralha',t:'Muralha',d:'Vença sofrendo menos de 85 pontos.',p:8},
+  {id:'gala',t:'Noite de gala',d:'Um jogador seu faz 35 pontos ou mais num jogo.',p:8},
+  {id:'acesso',t:'Acesso',d:'Termine entre os 2 primeiros da G League e suba para a Euroliga.',p:15},
+  {id:'atropelo',t:'Atropelo',d:'Vença um jogo por 25 pontos ou mais.',p:10},
+  {id:'sobrevive',t:'Pé na Europa',d:'Termine uma temporada da Euroliga sem cair.',p:10},
+  {id:'elite',t:'Chegou a hora',d:'Suba para a NBA.',p:25},
+  {id:'invicto5',t:'Rolo compressor',d:'Vença 5 jogos seguidos na NBA.',p:20},
+  {id:'anel',t:'O anel',d:'Seja campeão da NBA.',p:40},
+  {id:'dinastia',t:'Dinastia',d:'Ganhe 3 títulos da NBA.',p:60}
+];
+function metaSolo(div,temps){ // o que o dono pede na temporada
+  if(div===3) return {pos:4,txt:'Terminar entre os 4 primeiros da G League'};
+  if(div===2) return temps<1?{pos:6,txt:'Não cair: terminar entre os 6 primeiros da Euroliga'}:{pos:4,txt:'Brigar em cima: terminar entre os 4 primeiros da Euroliga'};
+  return temps<1?{pos:6,txt:'Se manter na NBA: terminar entre os 6 primeiros'}:temps<3?{pos:4,txt:'Terminar entre os 4 primeiros da NBA'}:{pos:2,txt:'Brigar pelo título: terminar entre os 2 primeiros da NBA'};
+}
+function soloNovo(div){ return {conf:70,compras:0,meta:metaSolo(div,0),tempsDiv:0,cap:0,caps:[],seq:0,vit:0,der:0,aneis:0,demitido:null,log:[]} }
+function soloLog(S,txt,agora){ S.log.unshift({t:agora,txt}); if(S.log.length>30) S.log.length=30 }
+function soloCap(m,t,ok,agora){ // ok(c) diz se o capítulo atual foi cumprido
+  const S=m.estado.solo; let k=0;
+  while(S.cap<CAPS.length&&k++<3){ const c=CAPS[S.cap]; if(!(ok(c.id)||(c.id==='reforco'&&S.compras>0)||(c.id==='dinastia'&&S.aneis>=3))) break;
+    S.caps.push({id:c.id,temp:m.temporada}); S.cap++; t.caixa+=c.p;
+    noticia(m,`Capítulo cumprido: "${c.t}". O dono liberou $${c.p} de bônus.`,agora); soloLog(S,`Capítulo "${c.t}" cumprido (+$${c.p}).`,agora) }
+}
+function soloAposJogo(m,t,j,agora){
+  const S=m.estado.solo; if(!S||S.demitido) return;
+  const souA=j.a===t.id, meus=souA?j.pa:j.pb, deles=souA?j.pb:j.pa, venceu=meus>deles;
+  if(venceu){ S.seq++; S.vit++; S.conf=Math.min(100,S.conf+3) } else { S.seq=0; S.der++; S.conf=Math.max(0,S.conf-(deles-meus>=20?5:3)) }
+  const top=Math.max(0,...Object.entries(j.box||{}).filter(([id])=>t.elenco.includes(id)).map(([,v])=>v));
+  soloCap(m,t,id=>venceu&&(id==='estreia'||(id==='embalado'&&S.seq>=3)||(id==='muralha'&&deles<85)||(id==='atropelo'&&meus-deles>=25)||(id==='invicto5'&&t.div===1&&S.seq>=5))||(id==='gala'&&top>=35),agora);
+  if(S.conf<=0) soloDemitir(m,t,'A diretoria perdeu a paciência com a sequência de derrotas.',agora);
+  else if(S.conf<=20&&!S.alerta){ S.alerta=true; noticia(m,`O dono do ${t.nome} está irritado. Mais derrotas e o técnico cai.`,agora) }
+  if(S.conf>30) S.alerta=false;
+}
+function soloDemitir(m,t,motivo,agora){
+  const S=m.estado.solo; S.demitido={temp:m.temporada,rodada:m.rodada,motivo,time:t.nome};
+  noticia(m,`${t.tecnico} foi demitido do ${t.nome}. ${motivo}`,agora); soloLog(S,`Demitido do ${t.nome}: ${motivo}`,agora);
+}
+function soloFimTemp(m,t,pos,div,sobe,desce,camp,agora){
+  const S=m.estado.solo; if(!S||S.demitido) return;
+  const cumpriu=pos<=S.meta.pos;
+  S.conf=Math.max(0,Math.min(100,S.conf+(cumpriu?22:-30)+(sobe?12:0)+(desce?-15:0)+(camp?10:0)));
+  soloLog(S,`Temporada ${m.temporada}: ${pos}º na ${DIVN[div]}. Meta "${S.meta.txt}" ${cumpriu?'cumprida':'não cumprida'}.`,agora);
+  if(camp&&div===1) S.aneis++;
+  soloCap(m,t,id=>(id==='acesso'&&div===3&&sobe)||(id==='sobrevive'&&div===2&&!desce)||(id==='elite'&&div===2&&sobe)||(id==='anel'&&div===1&&camp)||(id==='dinastia'&&S.aneis>=3),agora);
+  if(S.conf<=0){ soloDemitir(m,t,cumpriu?'A diretoria perdeu a confiança.':`A meta era "${S.meta.txt}" e o time terminou em ${pos}º.`,agora); return }
+  const novaDiv=div-(sobe?1:0)+(desce?1:0); S.tempsDiv=novaDiv===div?S.tempsDiv+1:0; S.meta=metaSolo(novaDiv,S.tempsDiv);
+  noticia(m,`Meta do dono para a temporada ${m.temporada+1}: ${S.meta.txt}.`,agora);
 }
 
 // ---------- simulação ----------
@@ -1181,12 +1261,14 @@ function passo(m,times,agora){
         TA.pf+=r.pa;TA.pa+=r.pb;TB.pf+=r.pb;TB.pa+=r.pa;
         const va=r.pa>r.pb; (va?TA:TB).v++; (va?TB:TA).d++;
         (va?A:B).caixa+=PREMIO[div].v; (va?B:A).caixa+=PREMIO[div].d;
-        jogos.push({mundo_id:m.id,temporada:m.temporada,rodada:m.rodada+1,div,a:ia,b:ib,pa:r.pa,pb:r.pb,q:r.q,box:r.box,pbp:r.pbp,la:r.la,lb:r.lb,quando:agora});
+        const jg={mundo_id:m.id,temporada:m.temporada,rodada:m.rodada+1,div,a:ia,b:ib,pa:r.pa,pb:r.pb,q:r.q,box:r.box,pbp:r.pbp,la:r.la,lb:r.lb,quando:agora}; jogos.push(jg);
+        if(m.estado.solo) for(const T of [A,B]) if(!T.bot) soloAposJogo(m,T,jg,agora);
       }
     }
     m.rodada++; m.prox+=m.ritmo*60000;
     if(m.rodada===ROD_TEMP) noticia(m,`Fim da temporada regular ${m.temporada}. Janela de transferências aberta até a virada.`,agora);
   } else fimTemporada(m,times,agora);
+  if(m.estado.solo) m.prox=agora+SOLO_LONGE;
   m.versao++;
   return {mundo:m,times,jogos};
 }
@@ -1212,6 +1294,7 @@ function fimTemporada(m,times,agora){
     t.hist=t.hist||[]; t.hist.unshift({temp:m.temporada,div:d,pos:i+1,v:T.v,d:T.d,saldo:T.pf-T.pa,camp:i===0,sobe:sobem.includes(t),desce:descem.includes(t),ces:ces?{pid:ces[0],pts:ces[1]}:null});
     if(t.hist.length>30) t.hist.length=30; t.tpts={};
     if(i===0){ t.titulos=t.titulos||[]; t.titulos.push(`${DIVN[d]} · temporada ${m.temporada}`) } });
+  if(m.estado.solo) for(const d of [1,2,3]) c[d].forEach((t,i)=>{ if(!t.bot) soloFimTemp(m,t,i+1,d,sobem.includes(t),descem.includes(t),i===0,agora) });
   for(const t of sobem){ t.div--; t.caixa+=BONUS_SOBE; noticia(m,`${t.nome} sobe para a ${DIVN[t.div]}.`,agora) }
   for(const t of descem){ t.div++; noticia(m,`${t.nome} cai para a ${DIVN[t.div]}.`,agora) }
   m.estado.hist.unshift(reg); if(m.estado.hist.length>20) m.estado.hist.length=20;
@@ -1298,16 +1381,55 @@ async function api(db,acao,d,agora){
       const token=uid()+uid(); await db.criarSessao(token,c.id,agora); return {token,conta:{id:c.id,nome:c.nome}};
     }
     case 'eu': { const c=await auth(); const ts=await db.timesDaConta(c.id); const ms=[];
-      for(const t of ts){ const m=await db.mundo(t.mundo_id); if(m) ms.push({mundo:{id:m.id,nome:m.nome,codigo:m.codigo,temporada:m.temporada,rodada:m.rodada},time:publicoTime(t)}) }
+      for(const t of ts){ const m=await db.mundo(t.mundo_id); if(m&&!(m.estado.solo&&m.estado.solo.encerrada)) ms.push({mundo:{id:m.id,nome:m.nome,codigo:m.codigo,temporada:m.temporada,rodada:m.rodada,prox:m.prox,solo:!!m.estado.solo},time:publicoTime(t)}) }
       return {conta:{id:c.id,nome:c.nome},mundos:ms}; }
     case 'publicos': { const L=await db.mundosPublicos(); return {mundos:L.map(m=>({id:m.id,nome:m.nome,codigo:m.codigo,temporada:m.temporada,rodada:m.rodada,ritmo:m.ritmo,humanos:m.humanos||0}))} }
     case 'criarMundo': {
       const c=await auth(); const {mundo,times}=criarMundoObj({nome:d.nome,publico:d.publico,ritmo:d.ritmo,dono:c.id},agora);
       await db.criarMundo(mundo); await db.salvarTimes(times); return {mundo:{id:mundo.id,codigo:mundo.codigo}};
     }
+    case 'novaCarreira': {
+      const c=await auth(); const ts=await db.timesDaConta(c.id);
+      for(const t of ts){ const m0=await db.mundo(t.mundo_id); if(m0&&m0.estado.solo&&!m0.estado.solo.demitido&&!d.recomecar) erro('Você já tem uma carreira em andamento.') }
+      const nome=String(d.nomeTime||'').trim().slice(0,22); if(normN(nome).length<2) erro('Dê um nome para o seu time.');
+      const {mundo,times}=criarMundoObj({nome:`Carreira de ${c.nome}`.slice(0,30),publico:false,ritmo:1440,dono:c.id},agora);
+      mundo.prox=agora+SOLO_LONGE; mundo.estado.solo=soloNovo(3);
+      const alvo=classDiv(mundo,times,3).slice().sort((a,b)=>forcaElenco(a)-forcaElenco(b))[0];
+      const cores=Array.isArray(d.cores)?d.cores:[]; const hex=x=>/^#[0-9a-fA-F]{6}$/.test(x)?x:null;
+      Object.assign(alvo,{conta_id:c.id,bot:false,nome,tecnico:c.nome,sigla:(nome.replace(/[^A-Za-z]/g,'').slice(0,3).toUpperCase()||'FRA'),cor1:hex(cores[0])||alvo.cor1,cor2:hex(cores[1])||alvo.cor2,caixa:alvo.caixa+20,auto:true});
+      mundo.estado.noticias=[]; noticia(mundo,`${c.nome} assume o ${nome}, o elenco mais fraco da G League. O dono quer ver o time subir.`,agora);
+      noticia(mundo,`Meta da temporada 1: ${mundo.estado.solo.meta.txt}.`,agora);
+      if(d.recomecar) for(const t of ts){ const m0=await db.mundo(t.mundo_id); if(m0&&m0.estado.solo&&m0.dono===c.id){ const v0=m0.versao; m0.estado.solo.encerrada=true; m0.versao++; await db.salvarMundo(m0,v0); t.conta_id=null; t.bot=true; t.tecnico='Ex-técnico'; await db.salvarTimes([t]) } }
+      await db.criarMundo(mundo); await db.salvarTimes(times); return {mundo:{id:mundo.id}};
+    }
+    case 'jogarRodada': { const c=await auth();
+      for(let tent=0;tent<3;tent++){
+        const m=await db.mundo(String(d.mundo)); if(!m) erro('Carreira não encontrada.');
+        if(!m.estado.solo||m.dono!==c.id) erro('Só dá para adiantar rodada na sua carreira solo.');
+        if(m.estado.solo.demitido) erro('Você foi demitido. Aceite uma proposta ou comece outra carreira.');
+        const times=await db.times(m.id), v=m.versao, r=passo(m,times,agora);
+        if(!await db.salvarMundo(r.mundo,v)) continue;
+        await db.salvarTimes(r.times); if(r.jogos.length) await db.inserirJogos(r.jogos);
+        return {ok:true,rodada:m.rodada,temporada:m.temporada};
+      }
+      erro('A carreira está ocupada. Tente de novo.');
+    }
+    case 'aceitarProposta': { const c=await auth();
+      return await comLock(db,String(d.mundo),(m,times)=>{
+        const S=m.estado.solo; if(!S||m.dono!==c.id||!S.demitido) erro('Não há proposta para aceitar.');
+        const velho=times.find(t=>t.conta_id===c.id), novo=times.find(t=>t.id===String(d.time));
+        if(!novo||!novo.bot||!soloPropostas(m,times).some(t=>t.id===novo.id)) erro('Essa proposta não existe mais.');
+        if(velho) Object.assign(velho,{conta_id:null,bot:true,tecnico:BOTS[Math.floor(Math.random()*BOTS.length)]+' Bot',auto:true});
+        Object.assign(novo,{conta_id:c.id,bot:false,tecnico:c.nome,auto:true});
+        S.demitido=null; S.conf=50; S.seq=0; S.tempsDiv=0; S.meta=metaSolo(novo.div,0);
+        noticia(m,`${c.nome} é o novo técnico do ${novo.nome}. Meta: ${S.meta.txt}.`,agora); soloLog(S,`Assumiu o ${novo.nome} (${DIVN[novo.div]}).`,agora);
+        if(velho) melhorEscalacaoLista(velho);
+        return {ok:true,salvar:[novo,...(velho?[velho]:[])]};
+      }); }
     case 'entrarMundo': {
       const c=await auth(); const m0=await db.mundoPorCodigo(String(d.codigo||'').toUpperCase().trim()); if(!m0) erro('Não achei liga com esse código.');
       return await comLock(db,m0.id,(m,times)=>{
+        if(m.estado.solo) erro('Essa é a carreira solo de outra pessoa.');
         if(times.some(t=>t.conta_id===c.id)) return {mundo:{id:m.id}};
         const nome=String(d.nomeTime||'').trim().slice(0,22); if(normN(nome).length<2) erro('Dê um nome para a sua franquia.');
         let alvo=null; for(const div of [3,2,1]){ const bots=classDiv(m,times,div).filter(t=>t.bot); if(bots.length){ alvo=bots[bots.length-1]; break } }
@@ -1321,13 +1443,15 @@ async function api(db,acao,d,agora){
     }
     case 'ver': {
       let c=null; if(d.token) c=await db.contaPorToken(String(d.token));
+      if(d.token&&!c) erro('Faça login de novo.');
       const m=await avancarMundo(db,String(d.mundo),agora); if(!m) erro('Liga não encontrada.');
       const times=await db.times(m.id), meu=c&&times.find(t=>t.conta_id===c.id);
       const jogos=(await db.jogos(m.id,m.temporada)).filter(j=>j.rodada>=m.rodada-1||(meu&&(j.a===meu.id||j.b===meu.id)));
       return {agora,mundo:{id:m.id,nome:m.nome,codigo:m.codigo,publico:m.publico,ritmo:m.ritmo,temporada:m.temporada,rodada:m.rodada,prox:m.prox,dono:m.dono,versao:m.versao,
         tab:m.estado.tab,cal:m.estado.cal,evo:m.estado.evo,hist:m.estado.hist.slice(0,5),noticias:m.estado.noticias.slice(0,25)},
         times:times.map(publicoTime),jogos,meu:meu?meu.id:null,
-        trocas:meu?(m.estado.trocas||[]).filter(x=>x.de===meu.id||x.para===meu.id).slice(0,20):[]};
+        trocas:meu?(m.estado.trocas||[]).filter(x=>x.de===meu.id||x.para===meu.id).slice(0,20):[],
+        solo:m.estado.solo?{...m.estado.solo,propostas:m.estado.solo.demitido?soloPropostas(m,times).map(t=>t.id):[]}:null};
     }
     case 'proporTroca': { const c=await auth();
       return await comLock(db,String(d.mundo),(m,times)=>{
@@ -1384,6 +1508,7 @@ async function api(db,acao,d,agora){
         const salvar=[t];
         if(dono){ dono.elenco=dono.elenco.filter(x=>x!==pid); dono.caixa+=preco; normalizarElenco(dono); melhorEscalacaoLista(dono); salvar.push(dono) }
         noticia(m,`${c.nome} contratou ${J(pid).nome} por $${preco}${dono?` (do ${dono.nome})`:''}.`,agora);
+        if(m.estado.solo){ m.estado.solo.compras=(m.estado.solo.compras||0)+1; soloCap(m,t,()=>false,agora) }
         return {ok:true,salvar};
       }); }
     case 'vender': { const c=await auth();
@@ -2326,7 +2451,7 @@ function telaFim(){
 
 
 // ===== Modo carreira: telas =====
-const car={token:ls.get('cesta_car_token')||'',conta:null,mundos:null,publicos:null,mundo:null,d:null,aba:'franquia',erro:'',msg:'',ocupado:false,off:0,filtro:{pos:'',max:'',livres:false,ordem:'ovr'},entrandoCod:'',poll:null};
+const car={token:ls.get('cesta_car_token')||'',conta:null,mundos:null,publicos:null,mundo:null,d:null,aba:'franquia',erro:'',msg:'',ocupado:false,off:0,filtro:{pos:'',max:'caixa',livres:false,ordem:'ovr'},entrandoCod:'',poll:null};
 const carNow=()=>Date.now()+car.off;
 // banco local para testes (?local=1): mesma API, guardada no navegador
 function dbLocal(){
@@ -2392,15 +2517,15 @@ async function carVer(silencioso){
   catch(e){ if(!silencioso) throw e }
 }
 function carAbrirMundo(id,dentro){
-  pararPolls(); car.home='mundos';
-  car.mundo=id; car.d=null; car.aba='franquia'; sel=null;
-  clearInterval(car.amPoll); car.amPoll=setInterval(async()=>{ if(view==='carreira'&&car.mundo&&car.aba==='amistosos'&&!car.partidaId&&!car.ocupado&&(car.amL||[]).some(p=>!p.fim&&(!p.aceito||Date.now()<p.inicio+60000))){ const a0=JSON.stringify(car.amL); try{ await carAmCarregar() }catch(e){} if(JSON.stringify(car.amL)!==a0) render() } },4000);
+  pararPolls(); car.home=(car.mundos||[]).some(x=>x.mundo.id===id&&x.mundo.solo)?'carreira':'ligas';
+  car.mundo=id; car.d=null; car.aba='inicio'; car.sub=''; sel=null;
+  clearInterval(car.amPoll); car.amPoll=setInterval(async()=>{ if(view==='carreira'&&car.mundo&&car.aba==='competicao'&&car.sub==='amistosos'&&!car.partidaId&&!car.ocupado&&(car.amL||[]).some(p=>!p.fim&&(!p.aceito||Date.now()<p.inicio+60000))){ const a0=JSON.stringify(car.amL); try{ await carAmCarregar() }catch(e){} if(JSON.stringify(car.amL)!==a0) render() } },4000);
   clearInterval(car.poll); car.poll=setInterval(async()=>{ if(view==='carreira'&&car.mundo&&!car.ocupado){ const v0=car.d&&car.d.mundo.versao; await carVer(true); if(car.d&&car.d.mundo.versao!==v0) render() } },15000);
   if(dentro) return carVer();
   carFaz(()=>carVer());
 }
 function carIniciar(){ view='carreira'; if(car.convLiga&&!car.token) car.cadastro=true; render();
-  if(car.token){ if(car.convLiga) carFaz(async()=>{ await carEu(); await carPublicos(); await conviteLiga() }); else { carFaz(async()=>{ await carEu(); await carPublicos() }); abrirHome('online') } } else carFaz(carPublicos) }
+  if(car.token){ if(car.convLiga) carFaz(async()=>{ await carEu(); await carPublicos(); await conviteLiga() }); else { carFaz(async()=>{ await carEu(); await carPublicos() }); abrirHome('painel') } } else carFaz(carPublicos) }
 const SITE=()=>WEB?location.origin+location.pathname:'https://chamonefelipe11-spec.github.io/cesta-de-100/';
 // manda pelo compartilhar do celular; no computador abre o WhatsApp Web
 function chamar(txt,url,b){
@@ -2419,6 +2544,7 @@ async function conviteLiga(){
   return false;
 }
 
+function confirmar(txt,b){ if(b.dataset.ok==='1') return true; b.dataset.ok='1'; b.dataset.txt0=b.textContent; b.textContent='Toque de novo para confirmar'; b.title=txt; setTimeout(()=>{ if(b.isConnected){ b.dataset.ok=''; b.textContent=b.dataset.txt0 } },4000); return false }
 const corC=t=>t?.cor1||'#6b5a48';
 const minutosTxt=m=>m<60?`${m} min`:m<1440?`${m/60} h`:`${m/1440} dia`;
 const tempoTxt=ms=>{ ms=Math.max(0,ms); const s=Math.ceil(ms/1000); if(s<90) return s+' s'; const m=Math.round(s/60); if(m<90) return m+' min'; const h=Math.round(m/60); return h<48?h+' h':Math.round(h/24)+' dias' };
@@ -2455,8 +2581,8 @@ function telaCarLogin(){
   <aside class="resumo"><h3>Como funciona</h3><ul class="lista"><li>Cada liga tem três divisões: G League, Euroliga e NBA.</li><li>Você assume uma franquia na divisão de baixo, com o elenco que ela já tem e algum dinheiro.</li><li>As rodadas rodam sozinhas no servidor, no ritmo que o criador da liga escolheu. Não precisa estar online.</li><li>Os 2 primeiros sobem e os 2 últimos caem. Vitória dá dinheiro; campeão ganha bônus.</li><li>No mercado você contrata jogadores livres ou compra dos times dos bots. Jogadores evoluem ou caem a cada temporada.</li></ul></aside></div></section>`;
 }
 function telaCarMundos(){
-  const meus=car.mundos||[], pub=(car.publicos||[]).filter(m=>!meus.some(x=>x.mundo.id===m.id));
-  return `<section class="band"><h2>Suas franquias</h2>${meus.length?`<div class="mgrid">${meus.map(({mundo:m,time:t})=>`<button class="mcard" data-a="carAbrir" data-v="${esc(m.id)}" style="--c1:${esc(t.cor1)}"><b>${esc(t.nome)}</b><span>${esc(m.nome)} · ${DIVN[t.div]}</span><small>Temporada ${m.temporada}, rodada ${m.rodada}/${ROD_TEMP} · $${t.caixa}</small></button>`).join('')}</div>`:'<p class="mut">Você ainda não tem franquia. Entre numa liga pública, use um código ou crie a sua.</p>'}</section>
+  const meus=(car.mundos||[]).filter(x=>!x.mundo.solo), pub=(car.publicos||[]).filter(m=>!meus.some(x=>x.mundo.id===m.id));
+  return `<section class="band"><h2>Suas ligas com amigos</h2>${meus.length?`<div class="mgrid">${meus.map(({mundo:m,time:t})=>`<button class="mcard" data-a="carAbrir" data-v="${esc(m.id)}" style="--c1:${esc(t.cor1)}"><b>${esc(t.nome)}</b><span>${esc(m.nome)} · ${DIVN[t.div]}</span><small>Temporada ${m.temporada}, rodada ${m.rodada}/${ROD_TEMP} · $${t.caixa}</small></button>`).join('')}</div>`:'<p class="mut">Você ainda não está em nenhuma liga com amigos. Crie uma e mande o link para a turma, ou entre com um código.</p>'}</section>
   <section class="band"><div class="cgrid"><div><h2>Ligas públicas</h2>${pub.length?`<div class="publicas">${pub.map(m=>`<div class="pub"><b>${esc(m.nome)}</b><span class="mut">Temporada ${m.temporada} · rodada a cada ${minutosTxt(m.ritmo)} · ${m.humanos} técnico${m.humanos===1?'':'s'}</span><button class="btn sm" data-a="carEntrarPub" data-v="${esc(m.codigo)}">Entrar</button></div>`).join('')}</div>`:'<p class="mut">Nenhuma liga pública ainda.</p>'}
     <h2 style="margin-top:28px">Entrar numa liga</h2>
     ${car.entrandoCod?`<p class="aviso ok">Você foi convidado para a liga <b>${esc(car.entrandoCod)}</b>. Dê um nome ao seu time e clique em Entrar.</p>`:''}
@@ -2472,19 +2598,26 @@ function telaCarMundos(){
 }
 function carMeu(){ const d=car.d; return d&&d.times.find(t=>t.id===d.meu) }
 function carTab(div){ const d=car.d, T=d.mundo.tab; return d.times.filter(t=>t.div===div).sort((x,y)=>(T[y.id].v-T[x.id].v)||((T[y.id].pf-T[y.id].pa)-(T[x.id].pf-T[x.id].pa))||(T[y.id].pf-T[x.id].pf)) }
+const ABA_MAPA={franquia:['inicio'],elenco:['time'],mercado:['mercado','contratar'],trocas:['mercado','trocas'],amistosos:['competicao','amistosos'],ligas:['competicao','tabela'],jogos:['competicao','jogos'],trofeus:['clube','trofeus'],noticias:['clube','noticias']};
 function telaCarMundo(){
-  const d=car.d, m=d.mundo, meu=carMeu();
+  const d=car.d, m=d.mundo, meu=carMeu(), solo=!!d.solo;
+  if(ABA_MAPA[car.aba]){ const [a,sb]=ABA_MAPA[car.aba]; car.aba=a; if(sb) car.sub=sb }
   const nTr=(d.trocas||[]).filter(x=>x.status==='aberta'&&x.para===d.meu).length;
-  const abas=[['franquia','Franquia'],['elenco','Elenco e tática'],['mercado','Mercado'],['amistosos','Amistosos'],['trocas',`Trocas${nTr?` (${nTr})`:''}`],['trofeus','Troféus'],['ligas','Divisões'],['jogos','Jogos'],['noticias','Notícias']];
+  const abas=[['inicio','Início'],['time','Time'],['mercado',`Mercado${nTr?` (${nTr})`:''}`],['competicao','Competição'],['clube','Clube']];
   const fimTemp=m.rodada>=ROD_TEMP;
-  const head=`<section class="band mhead"><div><span class="mut">${esc(m.nome)} · código <b class="code">${esc(m.codigo)}</b></span><h2>Temporada ${m.temporada} · ${fimTemp?'janela de transferências':`rodada ${m.rodada+1} de ${ROD_TEMP}`}</h2></div>
-    <p class="cron">${fimTemp?'Próxima temporada':'Próxima rodada'} em <b data-carfim="${m.prox}">${tempoTxt(m.prox-carNow())}</b></p>
-    <div class="row"><button class="btn ghost sm" data-a="carAtualizar">Atualizar</button><button class="btn ghost sm" data-a="carVoltar">Outras ligas</button></div></section>
-  ${(()=>{ const hum=d.times.filter(t=>!t.bot).length, bots=d.times.length-hum; return bots?`<section class="band"><div class="chamar"><p><b>${hum} ${hum===1?'técnico':'técnicos'} e ${bots} bots nesta liga.</b> Cada amigo que entra assume um time no lugar de um bot.</p><div class="row"><button class="btn" data-a="ligaChamar">📣 Chamar amigos</button><button class="btn ghost" data-a="ligaCopiar">Copiar link</button></div></div></section>`:'' })()}
+  const acao=solo?(d.solo.demitido?'':`<button class="btn big" data-a="soloJogar">${fimTemp?'Começar a temporada '+(m.temporada+1):'Jogar a rodada '+(m.rodada+1)}</button>`)
+    :`<p class="cron">${fimTemp?'Próxima temporada':'Próxima rodada'} em <b data-carfim="${m.prox}">${tempoTxt(m.prox-carNow())}</b></p>`;
+  const head=`<section class="band mhead"><div><span class="mut">${solo?'Minha carreira':`${esc(m.nome)} · código <b class="code">${esc(m.codigo)}</b>`}</span><h2>Temporada ${m.temporada} · ${fimTemp?'janela de transferências':`rodada ${m.rodada+1} de ${ROD_TEMP}`}</h2></div>
+    ${acao}${solo?'':`<div class="row"><button class="btn ghost sm" data-a="carAtualizar">Atualizar</button><button class="btn ghost sm" data-a="carVoltar">Minhas ligas</button></div>`}</section>
+  ${(()=>{ if(solo) return ''; const hum=d.times.filter(t=>!t.bot).length, bots=d.times.length-hum; return bots&&car.aba==='inicio'?`<section class="band"><div class="chamar"><p><b>${hum} ${hum===1?'técnico':'técnicos'} e ${bots} bots nesta liga.</b> Cada amigo que entra assume um time no lugar de um bot.</p><div class="row"><button class="btn" data-a="ligaChamar">📣 Chamar amigos</button><button class="btn ghost" data-a="ligaCopiar">Copiar link</button></div></div></section>`:'' })()}
     <nav class="abas carabas band">${abas.map(([k,n])=>`<button class="${car.aba===k?'on':''}" data-a="carAba" data-v="${k}">${n}</button>`).join('')}</nav>`;
-  if(!meu && car.aba!=='ligas' && car.aba!=='jogos' && car.aba!=='noticias') car.aba='ligas';
-  const f={franquia:carFranquia,elenco:carElenco,mercado:carMercado,amistosos:carAmistosos,trocas:carTrocas,trofeus:carTrofeus,ligas:carLigas,jogos:carJogos,noticias:carNoticias}[car.aba];
-  return head+`<section class="band">${f()}</section>`;
+  if(!meu){ if(car.aba!=='competicao'&&car.aba!=='clube'){ car.aba='competicao'; car.sub='tabela' } }
+  const subs={mercado:[['contratar','Contratar e vender'],...(solo?[]:[['trocas',`Trocas com técnicos${nTr?` (${nTr})`:''}`]])],
+    competicao:[['tabela','Tabelas'],['jogos','Jogos da rodada'],...(solo?[]:[['amistosos','Amistosos']])],clube:[['trofeus','Troféus e história'],['noticias','Notícias']]}[car.aba];
+  if(subs&&!subs.some(x=>x[0]===car.sub)) car.sub=subs[0][0];
+  const sub=subs&&subs.length>1?`<div class="chips subchips">${subs.map(([k,n])=>`<button class="${car.sub===k?'on':''}" data-a="carSub" data-v="${k}">${n}</button>`).join('')}</div>`:'';
+  const f=car.aba==='inicio'?carFranquia:car.aba==='time'?carElenco:{contratar:carMercado,trocas:carTrocas,tabela:carLigas,jogos:carJogos,amistosos:carAmistosos,trofeus:carTrofeus,noticias:carNoticias}[car.sub];
+  return hubNav()+head+`<section class="band">${sub}${f()}</section>`;
 }
 function proxAdv(){
   const d=car.d, m=d.mundo, meu=carMeu(); if(!meu||m.rodada>=ROD_TEMP) return null;
@@ -2498,13 +2631,39 @@ function jogoCard(j,abrir){
   return `<details class="jogo${meu?(ganhei?' vit':' der'):''}" ${abrir?'open':''}><summary><span class="jr">R${j.rodada}</span><i style="background:${corC(A)}"></i><b>${esc(A?.nome)}</b><span class="pl">${j.pa} × ${j.pb}</span><b>${esc(B?.nome)}</b><i style="background:${corC(B)}"></i>${j.q>4?'<small>prorr.</small>':''}</summary>
     <div class="jd"><div><h4>Cestinhas</h4><ol class="cest">${top.map(([id,v])=>`<li>${esc(J(id).nome)} <b>${v}</b></li>`).join('')}</ol></div><div><h4>Final do jogo</h4><ol class="pbp claro">${(j.pbp||[]).map(l=>`<li>${esc(l)}</li>`).join('')}</ol></div></div></details>`;
 }
+function passosLiga(){
+  const d=car.d, m=d.mundo, meu=carMeu(), P=[];
+  const vazias=POS.filter(s=>!meu.el[s]);
+  if(vazias.length) P.push(['⚠️',`Falta escalar: ${vazias.map(s=>POSN[s]).join(', ')}. Sem isso o time joga desfalcado.`,'time','Escalar']);
+  const nTr=(d.trocas||[]).filter(x=>x.status==='aberta'&&x.para===d.meu).length;
+  if(nTr) P.push(['🤝',`${nTr} proposta${nTr>1?'s':''} de troca esperando sua resposta.`,'trocas','Ver']);
+  if(m.rodada>=ROD_TEMP) P.push(['🛒',`Janela de transferências aberta. Você tem $${meu.caixa} em caixa.`,'mercado','Ir ao mercado']);
+  else if(meu.caixa>=25&&meu.elenco.length<ELENCO_MAX) P.push(['💰',`Você tem $${meu.caixa} parados. Dá para reforçar o time.`,'mercado','Mercado']);
+  if(meu.elenco.length<8) P.push(['👥',`Elenco curto (${meu.elenco.length} jogadores). Cansaço e lesão pesam mais.`,'mercado','Contratar']);
+  if(!P.length) return '';
+  return `<div class="afazer">${P.map(([ic,t,a,b])=>`<div class="afz"><span class="pic" aria-hidden="true">${ic}</span><div><b>${t}</b></div><button class="btn ghost sm" data-a="carAba" data-v="${a}">${b}</button></div>`).join('')}</div>`;
+}
+function soloCartoes(){
+  const S=car.d.solo, c=S.conf, cap=CAPS[S.cap];
+  if(S.demitido){ const props=(S.propostas||[]).map(id=>car.d.times.find(t=>t.id===id)).filter(Boolean);
+    return `<div class="cartao demitido"><h3>Você foi demitido do ${esc(S.demitido.time)}</h3><p>${esc(S.demitido.motivo)}</p><p class="mut">Dois times menores querem você. Pode aceitar uma proposta e seguir na mesma liga, ou começar uma carreira do zero.</p>
+      <div class="afazer">${props.map(t=>`<div class="afz"><span class="pic" style="background:${esc(t.cor1)}"></span><div><b>${esc(t.nome)}</b><small>${DIVN[t.div]} · ${posicao(t)}º lugar agora · força ${notaTime(t)}</small></div><button class="btn sm" data-a="soloProposta" data-v="${esc(t.id)}">Aceitar</button></div>`).join('')}</div>
+      <button class="btn ghost" data-a="soloRecomecar">Começar outra carreira</button></div>` }
+  const humor=c>=70?'O dono está satisfeito.':c>=40?'O dono está de olho.':c>20?'O dono está impaciente.':'O dono está a um passo de te demitir.';
+  return `<div class="soloc"><div class="cartao"><h3>Meta da temporada</h3><p><b>${esc(S.meta.txt)}</b></p>
+      <div class="conf" role="meter" aria-label="Confiança do dono" aria-valuenow="${c}" aria-valuemin="0" aria-valuemax="100"><i style="width:${c}%;background:${c>=60?'var(--ok)':c>=30?'#f2c14e':'#d7263d'}"></i></div>
+      <p class="mut">Confiança ${c}/100. ${humor}</p></div>
+    <div class="cartao"><h3>Capítulo ${Math.min(S.cap+1,CAPS.length)} de ${CAPS.length}</h3>${cap?`<p><b>${esc(cap.t)}</b>: ${esc(cap.d)}</p><p class="mut">Bônus: $${cap.p}</p>`:'<p><b>Todos os capítulos cumpridos.</b> Agora é só colecionar anéis.</p>'}
+      ${S.caps.length?`<details><summary>${S.caps.length} cumprido${S.caps.length>1?'s':''}</summary><ul class="lista">${S.caps.map(x=>{ const k=CAPS.find(y=>y.id===x.id); return `<li>✅ ${esc(k?k.t:x.id)} <small class="mut">temporada ${x.temp}</small></li>` }).join('')}</ul></details>`:''}</div></div>`;
+}
 function carFranquia(){
   const d=car.d, m=d.mundo, meu=carMeu(), p=proxAdv(), T=m.tab[meu.id];
   const meus=d.jogos.filter(j=>j.a===meu.id||j.b===meu.id).sort((a,b)=>b.rodada-a.rodada);
   return `<div class="cgrid2"><div>
     <div class="franqcard" style="--c1:${esc(meu.cor1)};--c2:${esc(meu.cor2)}"><div><span>${DIVN[meu.div]}</span><h2>${esc(meu.nome)}</h2><p>${posicao(meu)}º lugar · ${T.v}V ${T.d}D · saldo ${T.pf-T.pa>0?'+':''}${T.pf-T.pa}</p></div><div class="caixa"><span>Caixa</span><b>$${meu.caixa}</b></div></div>
-    ${p?`<div class="cartao"><h3>Próximo jogo ${p.casa?'(em casa)':'(fora)'} em ${tempoTxt(m.prox-carNow())}</h3><div class="vsg"><div><b>${esc(meu.nome)}</b>${quadra(meu.el)}</div><div><b>${esc(p.adv.nome)}</b> <small class="mut">${esc(p.adv.tecnico||'')}</small>${quadra(p.adv.el)}${raioX(p.adv.el,null,'Raio-X do adversário')}</div></div>
-      <div class="row"><button class="btn" data-a="carAba" data-v="elenco">Ajustar escalação e tática</button></div></div>`:`<div class="cartao"><h3>${m.rodada>=ROD_TEMP?'Temporada encerrada. Aproveite a janela para reforçar o time.':'Sem jogo nesta rodada.'}</h3></div>`}
+    ${d.solo?soloCartoes():''}${passosLiga()}
+    ${p?`<div class="cartao"><h3>Próximo jogo ${p.casa?'(em casa)':'(fora)'}${d.solo?'':` em ${tempoTxt(m.prox-carNow())}`}</h3><div class="vsg"><div><b>${esc(meu.nome)}</b>${quadra(meu.el)}</div><div><b>${esc(p.adv.nome)}</b> <small class="mut">${esc(p.adv.tecnico||'')}</small>${quadra(p.adv.el)}${raioX(p.adv.el,null,'Raio-X do adversário')}</div></div>
+      <div class="row"><button class="btn" data-a="carAba" data-v="time">Ajustar escalação e tática</button></div></div>`:`<div class="cartao"><h3>${m.rodada>=ROD_TEMP?'Temporada encerrada. Aproveite a janela para reforçar o time.':'Sem jogo nesta rodada.'}</h3></div>`}
     <h3>Seus jogos na temporada</h3>${meus.length?meus.map((j,i)=>jogoCard(j,i===0)).join(''):'<p class="mut">Nenhum jogo ainda.</p>'}
   </div><aside class="resumo"><h3>${DIVN[meu.div]}</h3>${tabelaDiv(meu.div,true)}${raioX(meu.el,meu.tat)}<h3>Últimas notícias</h3><ul class="news">${m.noticias.filter(x=>x.t<=carNow()).slice(0,6).map(n=>`<li>${esc(n.txt)}</li>`).join('')}</ul></aside></div>`;
 }
@@ -2600,7 +2759,8 @@ function carMercado(){
 }
 function carLigas(){
   const d=car.d, m=d.mundo;
-  return `<div class="ligas3">${[1,2,3].map(div=>`<div><h2>${DIVN[div]}</h2>${tabelaDiv(div,false)}
+  const meu=carMeu(), ordem=meu?[meu.div,...[1,2,3].filter(x=>x!==meu.div)]:[1,2,3];
+  return `<div class="ligas3">${ordem.map(div=>`<div><h2>${DIVN[div]}</h2>${tabelaDiv(div,false)}
     <details><summary>Ver elencos</summary>${carTab(div).map(t=>`<div class="ot"><div class="th"><i style="background:${corC(t)}"></i><b>${esc(t.nome)}</b><span class="mut">${esc(t.tecnico||'')}</span></div><ul>${POS.map(s=>`<li><span>${s}</span>${t.el[s]?esc(curto(J(t.el[s]).nome))+` <small>${J(t.el[s]).ovr}</small>`:'<em>—</em>'}</li>`).join('')}</ul><p class="bmini">Banco: ${t.banco.map(id=>esc(curto(J(id).nome))).join(', ')||'—'}</p></div>`).join('')}</details></div>`).join('')}</div>
   ${m.hist.length?`<h2>Temporadas passadas</h2><ul class="news">${m.hist.map(h=>`<li><b>Temporada ${h.temporada}:</b> ${[1,2,3].map(dv=>`${DIVN[dv]}: ${esc(d.times.find(t=>t.id===h.campeoes[dv])?.nome||'?')}`).join(' · ')}</li>`).join('')}</ul>`:''}`;
 }
@@ -2618,16 +2778,21 @@ function carAcao(a,b){
   if(a==='carModo'){ car.cadastro=v==='criar'; car.erro=''; render(); return true }
   if(a==='carLogin'||a==='carRegistrar'){ const f=carForm(a==='carLogin'?'fLogin':'fConta'); car.rasc={nome:f.nome,email:f.email,telefone:f.telefone};
     if(a==='carRegistrar'&&f.senha!==f.senha2){ car.erro='As senhas não conferem.'; render(); return true }
-    carFaz(async()=>{ const r=await capi(a==='carLogin'?'login':'registrar',a==='carLogin'?{email:f.email,senha:f.senha}:{nome:f.nome,email:f.email,telefone:f.telefone,senha:f.senha,senha2:f.senha2}); car.token=r.token; ls.set('cesta_car_token',r.token); ME.nome=r.conta.nome; ls.set('cesta_nome',ME.nome); await carEu(); await carPublicos(); if(car.convLiga) await conviteLiga(); else setTimeout(()=>abrirHome('online'),0) }); return true }
+    carFaz(async()=>{ const r=await capi(a==='carLogin'?'login':'registrar',a==='carLogin'?{email:f.email,senha:f.senha}:{nome:f.nome,email:f.email,telefone:f.telefone,senha:f.senha,senha2:f.senha2}); car.token=r.token; ls.set('cesta_car_token',r.token); ME.nome=r.conta.nome; ls.set('cesta_nome',ME.nome); await carEu(); await carPublicos(); if(car.convLiga) await conviteLiga(); else setTimeout(()=>abrirHome('painel'),0) }); return true }
   if(a==='carSair'){ car.token=''; car.conta=null; car.mundos=null; car.mundo=null; car.d=null; ls.set('cesta_car_token',''); render(); return true }
   if(a==='carCriar'){ const f=carForm('fCriar'); carFaz(async()=>{ const r=await capi('criarMundo',{nome:f.nome,ritmo:+f.ritmo,publico:!!f.publico}); car.entrandoCod=r.mundo.codigo; await carPublicos() },'Mundo criado. Agora dê nome à sua franquia e assuma um time.'); return true }
   if(a==='carEntrarPub'){ car.entrandoCod=v; render(); setTimeout(()=>{ const i=document.querySelector('#fEntrar [name=nomeTime]'); i&&i.focus() },0); return true }
   if(a==='carEntrar'){ const f=carForm('fEntrar'); carFaz(async()=>{ const r=await capi('entrarMundo',{codigo:f.codigo,nomeTime:f.nomeTime,cores:[f.c1,f.c2]}); await carEu(); car.entrandoCod=''; await carAbrirMundo(r.mundo.id,true) }); return true }
   if(a==='carAbrir'){ carAbrirMundo(v); return true }
   if(a==='ligaChamar'||a==='ligaCopiar'){ const [txt,url]=conviteLigaTxt(car.d.mundo); if(a==='ligaChamar') chamar(txt,url,b); else copiarTxt(txt+' '+url,b); return true }
-  if(a==='carVoltar'){ clearInterval(car.poll); car.mundo=null; car.d=null; carFaz(async()=>{ await carEu(); await carPublicos() }); return true }
+  if(a==='carVoltar'){ clearInterval(car.poll); car.mundo=null; car.d=null; car.home='ligas'; carFaz(async()=>{ await carEu(); await carPublicos() }); return true }
   if(a==='carAtualizar'){ carFaz(()=>carVer()); return true }
-  if(a==='carAba'){ car.aba=v; sel=null; if(v==='amistosos'){ car.amL=null; carFaz(carAmCarregar) } render(); return true }
+  if(a==='carAba'){ car.aba=v; if(ABA_MAPA[v]){ car.aba=ABA_MAPA[v][0]; car.sub=ABA_MAPA[v][1]||'' } else car.sub=''; sel=null; if(car.sub==='amistosos'){ car.amL=null; carFaz(carAmCarregar) } render(); window.scrollTo?.({top:0}); return true }
+  if(a==='carSub'){ car.sub=v; sel=null; if(v==='amistosos'){ car.amL=null; carFaz(carAmCarregar) } render(); return true }
+  if(a==='soloCriar'){ const f=carForm('fSolo'); carFaz(async()=>{ const r=await capi('novaCarreira',{nomeTime:f.nomeTime,cores:[f.c1,f.c2]}); await carEu(); await carAbrirMundo(r.mundo.id,true) },'Time assumido. Boa sorte, técnico!'); return true }
+  if(a==='soloJogar'){ b.disabled=true; carFaz(async()=>{ const v0=car.d.mundo.temporada; await capi('jogarRodada',{mundo:car.mundo}); await carVer(); await carEu(); const S=car.d.solo; if(car.d.mundo.temporada>v0) car.msg='Nova temporada! Confira a meta do dono.'; else if(S&&S.demitido) car.msg=''; car.aba='inicio' }); return true }
+  if(a==='soloProposta'){ carFaz(async()=>{ await capi('aceitarProposta',{mundo:car.mundo,time:v}); await carVer(); await carEu() },'Proposta aceita. Novo time, nova meta.'); return true }
+  if(a==='soloRecomecar'){ if(!confirmar('Começar outra carreira? A atual fica encerrada.',b)) return true; const t=carMeu(); carFaz(async()=>{ const r=await capi('novaCarreira',{nomeTime:t?t.nome:'Meu time',cores:t?[t.cor1,t.cor2]:[],recomecar:true}); await carEu(); await carAbrirMundo(r.mundo.id,true) },'Carreira nova. O time voltou para a G League.'); return true }
   if(a==='amDesafiar'){ const q=document.getElementById('amQ-'+v)?.value||'agora'; carFaz(async()=>{ await capi('desafiar',{time:carMeu().id,alvo:v,quando:q,liga:true}); await carAmCarregar() },'Desafio enviado. Ele recebe um aviso e precisa aceitar.'); return true }
   if(a==='amAceitar'||a==='amRecusar'){ carFaz(async()=>{ await capi('responderDesafio',{partida:v,ok:a==='amAceitar'}); await carAmCarregar() },a==='amAceitar'?'Amistoso marcado.':'Desafio recusado.'); return true }
   if(a==='amVer'){ abrirPartida(v); return true }
@@ -2646,7 +2811,7 @@ function carTrocar(a,b){
 }
 
 // ===== Carreira online: telas =====
-car.home=car.home||'online'; car.on=null; car.partidaId=null; car.p=null; car.ord=null; car.copaId=null; car.copa=null; car.rank=null; car.desafiando=null; car.pollOn=null; car.tick=null;
+car.home=car.home||'painel'; car.on=null; car.partidaId=null; car.p=null; car.ord=null; car.copaId=null; car.copa=null; car.rank=null; car.desafiando=null; car.pollOn=null; car.tick=null;
 const dataHora=ms=>{ const d=new Date(ms); const hoje=new Date(carNow()); const mesmoDia=d.toDateString()===hoje.toDateString(), amanha=new Date(hoje.getTime()+864e5).toDateString()===d.toDateString();
   return (mesmoDia?'hoje':amanha?'amanhã':d.toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'}))+' às '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) };
 const mmss=ms=>{ ms=Math.max(0,ms); const s=Math.ceil(ms/1000); return s>=3600?tempoTxt(ms):Math.floor(s/60)+':'+String(s%60).padStart(2,'0') };
@@ -2654,7 +2819,7 @@ async function carOnline(){ car.on=await capi('online'); car.off=car.on.agora-Da
 async function carRanking(){ car.rank=(await capi('ranking')).times }
 function pararPolls(){ clearInterval(car.pollOn); clearInterval(car.tick); car.pollOn=car.tick=null }
 function abrirHome(aba){ pararPolls(); car.partidaId=null; car.copaId=null; car.home=aba||car.home; render();
-  carFaz(async()=>{ await carOnline(); if(car.home==='ranking') await carRanking() });
+  carFaz(async()=>{ if(car.home==='painel') await carEu(); await carOnline(); if(car.home==='ranking') await carRanking() });
   car.pollOn=setInterval(async()=>{ if(view==='carreira'&&!car.partidaId&&!car.copaId&&!car.mundo&&!car.ocupado){ try{ await carOnline(); render() }catch(e){} } },20000);
 }
 function abrirPartida(id){
@@ -2669,12 +2834,52 @@ function abrirPartida(id){
 }
 function abrirCopa(id){ pararPolls(); car.copaId=id; car.copa=null; render(); carFaz(async()=>{ const r=await capi('copa',{copa:id}); car.off=r.agora-Date.now(); car.copa=r }) }
 
+const HUB=[['painel','Painel'],['carreira','Minha carreira'],['ligas','Ligas com amigos'],['cartola','Cartola NBA'],['online','Online']];
+function hubAtivo(){ if(car.mundo&&car.d) return car.d.solo?'carreira':'ligas'; return car.home==='ranking'?'online':car.home==='mundos'?'ligas':car.home }
+function hubNav(){ const at=hubAtivo(); return `<nav class="abas carabas hubnav band">${HUB.map(([k,n])=>`<button class="${at===k?'on':''}" data-a="carHome" data-v="${k}">${n}</button>`).join('')}</nav>` }
 function telaOnlineHub(){
-  const abas=[['online','Online'],['ranking','Ranking'],['mundos','Franquias e ligas']];
-  const nav=`<nav class="abas carabas band">${abas.map(([k,n])=>`<button class="${car.home===k?'on':''}" data-a="carHome" data-v="${k}">${n}</button>`).join('')}</nav>`;
-  if(car.home==='mundos') return nav+telaCarMundos();
-  if(car.home==='ranking') return nav+telaRanking();
-  return nav+telaOnline();
+  const h=car.home;
+  if(h==='mundos'||h==='ligas') return hubNav()+telaCarMundos();
+  if(h==='carreira') return hubNav()+telaSoloInicio();
+  if(h==='cartola') return hubNav()+telaCartola();
+  if(h==='online'||h==='ranking') return hubNav()+`<nav class="band subnav"><div class="chips">${[['online','Jogos e copas'],['ranking','Ranking de técnicos']].map(([k,n])=>`<button class="${h===k?'on':''}" data-a="carHome" data-v="${k}">${n}</button>`).join('')}</div></nav>`+(h==='ranking'?telaRanking():telaOnline());
+  return hubNav()+telaPainel();
+}
+const soloDe=()=>(car.mundos||[]).find(x=>x.mundo.solo);
+function passosPainel(){
+  const P=[], n=carNow(), o=car.on;
+  const sm=soloDe(); if(sm) P.push({ic:'🏀',t:`Minha carreira: ${esc(sm.time.nome)}, temporada ${sm.mundo.temporada}`,d:sm.mundo.rodada>=ROD_TEMP?'Janela de transferências. Reforce o time e comece a próxima temporada.':`Rodada ${sm.mundo.rodada+1} de ${ROD_TEMP} esperando por você.`,b:`<button class="btn sm" data-a="carAbrir" data-v="${esc(sm.mundo.id)}">Continuar</button>`});
+  for(const x of (car.mundos||[]).filter(x=>!x.mundo.solo)) P.push({ic:'🏆',t:`${esc(x.mundo.nome)}: ${esc(x.time.nome)}`,d:x.mundo.prox?`Próxima rodada em ${tempoTxt(x.mundo.prox-n)}. Confira a escalação antes.`:`Temporada ${x.mundo.temporada}, rodada ${x.mundo.rodada}.`,b:`<button class="btn ghost sm" data-a="carAbrir" data-v="${esc(x.mundo.id)}">Abrir</button>`});
+  if(o){ const meus=new Set(o.times.map(t=>t.id));
+    for(const p of o.partidas){ const meuA=meus.has(p.a.time_id), adv=meuA?p.b:p.a;
+      if(p.status==='convite'&&!meuA) P.unshift({ic:'⚔️',t:`${esc(adv.tecnico||adv.nome)} te desafiou`,d:`${esc(p.fase||'Amistoso')} contra o ${esc(adv.nome)}.`,b:`<div class="row"><button class="btn sm" data-a="onAceitar" data-v="${esc(p.id)}">Aceitar</button><button class="btn ghost sm" data-a="onRecusar" data-v="${esc(p.id)}">Recusar</button></div>`});
+      else if(p.aceito!==false&&p.status!=='convite'&&(!p.fim||n<(p.fimEm||0))) P.unshift({ic:n>=p.inicio?'🔴':'🕒',t:`${n>=p.inicio?'Ao vivo':'Jogo marcado'}: contra o ${esc(adv.nome)}`,d:n>=p.inicio?'Dá para mexer no time durante a partida.':`Começa ${dataHora(p.inicio)}.`,b:`<button class="btn sm" data-a="onPartida" data-v="${esc(p.id)}">${n>=p.inicio?'Assistir':'Acertar o time'}</button>`}) } }
+  return P;
+}
+function telaPainel(){
+  const P=passosPainel(), sm=soloDe(), ligas=(car.mundos||[]).filter(x=>!x.mundo.solo), o=car.on;
+  const card=(k,ic,t,d,st,bt)=>`<div class="modo"><div class="mic" aria-hidden="true">${ic}</div><h3>${t}</h3><p>${d}</p>${st?`<p class="mst">${st}</p>`:''}<button class="btn${k==='cartola'?' ghost':''}" data-a="carHome" data-v="${k}">${bt}</button></div>`;
+  return `<section class="band"><h2>${P.length?'O que fazer agora':'Por onde começar'}</h2>
+    ${P.length?`<div class="afazer">${P.slice(0,6).map(p=>`<div class="afz"><span class="pic" aria-hidden="true">${p.ic}</span><div><b>${p.t}</b><small>${p.d}</small></div>${p.b}</div>`).join('')}</div>`:'<p class="mut">Você ainda não tem time. O jeito mais rápido de começar é a carreira solo: você assume um time e joga quando quiser.</p>'}</section>
+  <section class="band"><div class="modos">
+    ${card('carreira','🏀','Minha carreira','Você assume um time fraco da G League e leva até a NBA, contra bots, no seu tempo. O dono cobra metas e pode te demitir.',sm?`${esc(sm.time.nome)} · ${DIVN[sm.time.div]} · temporada ${sm.mundo.temporada}`:'',sm?'Continuar':'Começar carreira')}
+    ${card('ligas','🏆','Ligas com amigos','Cada amigo assume uma franquia na mesma liga. Rodadas automáticas, mercado com jogador único, trocas e amistosos entre vocês.',ligas.length?`${ligas.length} liga${ligas.length>1?'s':''}`:'',ligas.length?'Minhas ligas':'Criar ou entrar')}
+    ${card('cartola','📊','Cartola NBA','Escale jogadores reais da NBA com um orçamento. Os pontos vêm das estatísticas dos jogos de verdade.','','Em breve')}
+    ${card('online','⚡','Online','Partida rápida contra alguém do seu nível, copas de hora em hora e o ranking de técnicos.',o&&o.times.length?`nota ${Math.max(...o.times.map(t=>t.elo||1000))}`:'','Jogar online')}
+  </div></section>`;
+}
+function telaCartola(){
+  return `<section class="band"><div class="cartao"><h2>Cartola NBA</h2><p>Está em construção. A ideia: a cada rodada você escala 5 titulares e 3 reservas da NBA de verdade com um orçamento. Cada ponto, rebote, assistência, roubo e toco nos jogos reais vira pontuação. O preço do jogador sobe e desce conforme ele joga, e você disputa com os amigos numa liga de Cartola.</p></div></section>`;
+}
+function telaSoloInicio(){
+  const sm=soloDe();
+  if(sm){ setTimeout(()=>{ if(car.home==='carreira'&&!car.mundo) carAbrirMundo(sm.mundo.id) },0); return '<section class="band"><p class="mut">Abrindo sua carreira…</p></section>' }
+  return `<section class="band"><div class="cgrid"><div><h2>Começar uma carreira</h2>
+    <p>Você assume o elenco mais fraco da G League. Joga cada rodada na hora que quiser, contrata, vende, ajusta a tática e tenta subir para a Euroliga e depois para a NBA.</p>
+    <form class="form" id="fSolo" onsubmit="return false"><label>Nome do seu time<input name="nomeTime" maxlength="22" placeholder="ex.: Belo Horizonte Mineiros" required></label>
+    <div class="row cores"><label>Cor principal<input type="color" name="c1" value="#e2621b"></label><label>Cor secundária<input type="color" name="c2" value="#14100c"></label></div>
+    <button class="btn big" data-a="soloCriar" type="button">Assumir o time</button></form></div>
+  <aside class="resumo"><h3>Como funciona</h3><ul class="lista"><li>Três divisões com 8 times: G League, Euroliga e NBA. Os 2 primeiros sobem e os 2 últimos caem.</li><li>A cada temporada o dono passa uma meta. Vitórias aumentam a confiança dele e derrotas diminuem. Se ela zerar, você é demitido e recebe propostas de times menores.</li><li>Os capítulos são desafios em sequência (vencer 3 seguidas, subir de divisão, ganhar o anel). Cada um paga um bônus.</li><li>O time da carreira também serve para jogar online.</li></ul></aside></div></section>`;
 }
 function partidaLinha(p,meusIds){
   const n=carNow(), meuA=meusIds.has(p.a.time_id), eu=meuA?p.a:p.b, adv=meuA?p.b:p.a;
@@ -2725,7 +2930,7 @@ function telaOnline(){
   const prox=o.partidas.filter(p=>!p.fim||n<(p.fimEm||0)), ult=o.partidas.filter(p=>p.fim&&n>=(p.fimEm||0)).slice(0,8);
   const semTime=!o.times.length;
   return `<section class="band"><div class="cgrid2"><div>
-    ${semTime?`<div class="cartao"><h3>Você ainda não tem franquia</h3><p>Para jogar copas e desafios, assuma uma franquia numa liga (aba "Franquias e ligas"). O elenco dela é o que você leva para os jogos online.</p><button class="btn" data-a="carHome" data-v="mundos">Pegar uma franquia</button></div>`:''}
+    ${semTime?`<div class="cartao"><h3>Você ainda não tem franquia</h3><p>Para jogar online você usa o time de uma carreira ou de uma liga. O jeito mais rápido é começar a carreira solo.</p><div class="row"><button class="btn" data-a="carHome" data-v="carreira">Começar carreira</button><button class="btn ghost" data-a="carHome" data-v="ligas">Ligas com amigos</button></div></div>`:''}
     ${cartaoProcurar(o)}
     <h2>Seus jogos</h2>${prox.length?prox.map(p=>partidaLinha(p,meusIds)).join(''):'<p class="mut">Nenhum jogo marcado. Procure uma partida, entre numa copa ou desafie alguém do ranking.</p>'}
     <h2>Copas</h2><p class="mut">As copas são criadas pelo sistema: a Expressa de hora em hora (das 10h às 23h), a Relâmpago toda noite às 21h e a Semanal de segunda a quinta. Inscreva sua franquia até o prazo. Bots só completam a chave.</p>
@@ -2843,11 +3048,11 @@ function editorOrdem(){
 function enviarOrdem(){ const o=car.ord; if(!o) return; carFaz(async()=>{ await capi('ordem',{partida:car.partidaId,el:o.el,banco:o.banco,tat:o.tat,auto:o.auto}) },'Ordem enviada para o próximo quarto.') }
 
 function onlineAcao(a,b){
-  const v=b.dataset.v;
-  if(a==='carHome'){ car.home=v; if(v==='mundos'){ pararPolls(); render(); carFaz(async()=>{ await carEu(); await carPublicos() }) } else abrirHome(v); return true }
+  let v=b.dataset.v;
+  if(a==='carHome'){ if(v==='mundos') v='ligas'; clearInterval(car.poll); car.mundo=null; car.d=null; car.home=v; if(v==='ligas'||v==='carreira'||v==='cartola'){ pararPolls(); render(); carFaz(async()=>{ await carEu(); if(v==='ligas') await carPublicos() }) } else abrirHome(v); return true }
   if(a==='onPartida'){ abrirPartida(v); return true }
   if(a==='onCopa'){ abrirCopa(v); return true }
-  if(a==='onVoltar'){ if(car.mundo&&car.d&&car.aba==='amistosos'){ pararPolls(); car.partidaId=null; car.p=null; carFaz(carAmCarregar); render(); return true } abrirHome(car.home==='mundos'?'online':car.home); return true }
+  if(a==='onVoltar'){ if(car.mundo&&car.d&&car.sub==='amistosos'){ pararPolls(); car.partidaId=null; car.p=null; carFaz(carAmCarregar); render(); return true } abrirHome(car.home==='mundos'||car.home==='ligas'||car.home==='carreira'?'painel':car.home); return true }
   if(a==='onInscrever'){ const s=document.getElementById('sel-'+v), cp=[...(car.on?.privadas||[]),car.achada].find(c=>c&&c.id===v); carFaz(async()=>{ await capi('inscrever',{copa:v,time:s&&s.value,codigo:cp&&cp.codigo}); await carOnline(); if(car.achada&&car.achada.id===v) car.achada=null },'Inscrição feita.'); return true }
   if(a==='onCodigo'){ const cod=(document.getElementById('privCod')?.value||'').trim().toUpperCase(); if(!cod) return true; carFaz(async()=>{ const r=await capi('copaPorCodigo',{codigo:cod}); car.achada=r.copa; car.convite='' }); return true }
   if(a==='onCriarPriv'){ const f=carForm('fPriv'); const ini=new Date(f.quando).getTime(); car.abrirPriv=true; carFaz(async()=>{ const r=await capi('criarCopaPrivada',{nome:f.nome,inicio:ini,max:+f.max,ritmo:f.ritmo,recorrente:!!f.semana,time:f.time}); car.abrirPriv=false; await carOnline(); car.msg=`Copa criada! Código ${r.codigo}. Use "Copiar convite" e mande no grupo.` }); return true }
