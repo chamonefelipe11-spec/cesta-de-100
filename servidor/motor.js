@@ -1675,7 +1675,7 @@ async function apiTudo(db,acao,d,agora){ d=d||{}; if(db.kvGet){ const rc=await a
 // ===== Cartola NBA: escalação com jogadores reais, pontos das estatísticas dos jogos de verdade =====
 // Rodada = semana da NBA (segunda a domingo, data do jogo no horário dos EUA). A escalação da rodada trava segunda às 12h de Brasília.
 let _cartCache={t:0,lista:null};
-const CART={orc:50,lockH:15,inicio:'2026-10-20',vagas:{G:2,F:2,C:1},cap:1.5,porTick:24,intervalo:3*60000};
+const CART={orc:50,lockH:15,inicio:'2026-10-20',vagas:{G:2,F:2,C:1},cap:1.5,porTick:40,intervalo:3*60000};
 const CART_POSN={G:'Armador/ala-armador',F:'Ala/ala-pivô',C:'Pivô'};
 const r1=x=>Math.round(x*10)/10;
 const C_DIA=86400000;
@@ -1715,8 +1715,9 @@ async function processarCartola(db,agora,forcar){
   const hoje=dataET(agora), ontem=diaMais(hoje,-1);
   const jog=Object.fromEntries((await db.kvList('jogador')).map(r=>[r.id,r.dados])), mudou=new Set();
   let orc=CART.porTick;
-  const datas=[...new Set([E.cursor<ontem?E.cursor:null,ontem,hoje].filter(Boolean))];
-  for(const d of datas){
+  const datas=[ontem,hoje]; for(let k=0,d=E.cursor;k<8&&d<ontem;k++,d=diaMais(d,1)) datas.unshift(d);
+  for(const d of [...new Set(datas)].sort()){
+    if(orc<=0) break;
     let sb; try{ sb=await db.fetchJSON(ESPN+'scoreboard?dates='+d.replace(/-/g,'')) }catch(e){ continue }
     const evs=(sb&&sb.events)||[]; let pend=0;
     for(const ev of evs){
@@ -1733,7 +1734,7 @@ async function processarCartola(db,agora,forcar){
         jog[x.id]=p; mudou.add(x.id) }
       await db.kvPut('jogo',String(ev.id),{id:String(ev.id),data:dET,rodada:R,nome:ev.shortName||ev.name||'',fp,st},R);
     }
-    if(d===E.cursor&&!pend) E.cursor=diaMais(d,1);
+    if(d===E.cursor&&!pend&&d<ontem) E.cursor=diaMais(d,1);
   }
   if(mudou.size){ await db.kvPutMany('jogador',[...mudou].map(id=>({id,dados:jog[id]}))); _cartCache.t=0 }
   // fecha as rodadas que já terminaram
