@@ -1375,8 +1375,9 @@ async function processarPartida(db,p,agora){
     if(db.telemetria&&p.snap&&p.g) try{ await db.telemetria('online',{...featJogo(p.snap.a,p.snap.b,p.g,(p.snap.a.elenco||[]).length),tipo:p.tipo}) }catch(e){} } }
   return p;
 }
-const resumoPartida=p=>({id:p.id,copa_id:p.copa_id,fase:p.fase,tipo:p.tipo,a:p.a,b:p.b,inicio:p.inicio,quarto:p.quarto,status:p.status,fim:p.fim,vencedor:p.vencedor,placar:p.placar||null,fimEm:p.fimEm||null,aceito:p.aceito});
+const resumoPartida=p=>({id:p.id,copa_id:p.copa_id,fase:p.fase,tipo:p.tipo,a:p.a,b:p.b,inicio:p.inicio,quarto:p.quarto,status:p.status,fim:p.fim,vencedor:p.vencedor,placar:p.placar||null,fimEm:p.fimEm||null,aceito:p.aceito,agora:!!p.agora});
 function proximoHorario(q,agora){
+  if(q==='agora') return agora+10*MIN; // prazo para o outro aceitar
   if(q==='5') return agora+5*MIN; if(q==='30') return agora+30*MIN; if(q==='60') return agora+60*MIN;
   const h=hojeBRT(agora); let t=brt(h.y,h.m,h.d,21,0); if(t<agora+5*MIN) t+=DIA; return t;
 }
@@ -1458,8 +1459,9 @@ async function apiOnline(db,acao,d,agora){
       const [ma,mb]=[await db.mundo(t.mundo_id),await db.mundo(alvo.mundo_id)];
       const p=novaPartida({tipo:'amistoso',fase:d.liga?'Amistoso da liga':'Amistoso',a:refTime(t,ma),b:refTime(alvo,mb),inicio:proximoHorario(String(d.quando||'30'),agora),quarto:180000,aceito:false});
       if(d.liga) p.liga=t.mundo_id;
+      if(String(d.quando)==='agora') p.agora=true;
       await db.inserirPartidas([p]);
-      await avisar(db,[alvo.conta_id],'Você foi desafiado!',`${c.nome} (${t.nome}) desafiou o ${alvo.nome} para as ${horaBRT(p.inicio)}. Aceita?`,'./?carreira');
+      await avisar(db,[alvo.conta_id],'Você foi desafiado!',p.agora?`${c.nome} (${t.nome}) quer jogar agora contra o ${alvo.nome}. Aceita? O convite vale 10 minutos.`:`${c.nome} (${t.nome}) desafiou o ${alvo.nome} para as ${horaBRT(p.inicio)}. Aceita?`,'./?carreira');
       return {ok:true,id:p.id,inicio:p.inicio};
     }
     case 'responderDesafio': {
@@ -1468,9 +1470,9 @@ async function apiOnline(db,acao,d,agora){
         const p=await db.partida(String(d.partida)); if(!p||p.tipo!=='amistoso') erro('Desafio não encontrado.');
         if(p.b.conta_id!==c.id) erro('Esse desafio não é para você.');
         if(p.aceito||p.fim) erro('Esse desafio já foi respondido.');
-        if(agora>=p.inicio) erro('O horário desse desafio já passou.');
-        const v=p.versao; if(d.ok){ p.aceito=true; p.status='agendada' } else { p.status='recusada'; p.fim=true } p.versao++;
-        if(await db.salvarPartida(p,v)){ await avisar(db,[p.a.conta_id],d.ok?'Desafio aceito':'Desafio recusado',`${c.nome} ${d.ok?'topou':'recusou'} o jogo das ${horaBRT(p.inicio)}.`,'./?carreira'); return {ok:true} }
+        if(agora>=p.inicio) erro(p.agora?'Esse convite expirou (passou de 10 minutos).':'O horário desse desafio já passou.');
+        const v=p.versao; if(d.ok){ p.aceito=true; p.status='agendada'; if(p.agora){ p.inicio=p.prox=agora+20000 } } else { p.status='recusada'; p.fim=true } p.versao++;
+        if(await db.salvarPartida(p,v)){ await avisar(db,[p.a.conta_id],d.ok?'Desafio aceito':'Desafio recusado',p.agora?`${c.nome} ${d.ok?'topou. O jogo começa em 20 segundos':'recusou o jogo'}.`:`${c.nome} ${d.ok?'topou':'recusou'} o jogo das ${horaBRT(p.inicio)}.`,'./?carreira'); return {ok:true} }
       }
       erro('Tente de novo.');
     }

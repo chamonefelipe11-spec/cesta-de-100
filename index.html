@@ -1611,8 +1611,9 @@ async function processarPartida(db,p,agora){
     if(db.telemetria&&p.snap&&p.g) try{ await db.telemetria('online',{...featJogo(p.snap.a,p.snap.b,p.g,(p.snap.a.elenco||[]).length),tipo:p.tipo}) }catch(e){} } }
   return p;
 }
-const resumoPartida=p=>({id:p.id,copa_id:p.copa_id,fase:p.fase,tipo:p.tipo,a:p.a,b:p.b,inicio:p.inicio,quarto:p.quarto,status:p.status,fim:p.fim,vencedor:p.vencedor,placar:p.placar||null,fimEm:p.fimEm||null,aceito:p.aceito});
+const resumoPartida=p=>({id:p.id,copa_id:p.copa_id,fase:p.fase,tipo:p.tipo,a:p.a,b:p.b,inicio:p.inicio,quarto:p.quarto,status:p.status,fim:p.fim,vencedor:p.vencedor,placar:p.placar||null,fimEm:p.fimEm||null,aceito:p.aceito,agora:!!p.agora});
 function proximoHorario(q,agora){
+  if(q==='agora') return agora+10*MIN; // prazo para o outro aceitar
   if(q==='5') return agora+5*MIN; if(q==='30') return agora+30*MIN; if(q==='60') return agora+60*MIN;
   const h=hojeBRT(agora); let t=brt(h.y,h.m,h.d,21,0); if(t<agora+5*MIN) t+=DIA; return t;
 }
@@ -1694,8 +1695,9 @@ async function apiOnline(db,acao,d,agora){
       const [ma,mb]=[await db.mundo(t.mundo_id),await db.mundo(alvo.mundo_id)];
       const p=novaPartida({tipo:'amistoso',fase:d.liga?'Amistoso da liga':'Amistoso',a:refTime(t,ma),b:refTime(alvo,mb),inicio:proximoHorario(String(d.quando||'30'),agora),quarto:180000,aceito:false});
       if(d.liga) p.liga=t.mundo_id;
+      if(String(d.quando)==='agora') p.agora=true;
       await db.inserirPartidas([p]);
-      await avisar(db,[alvo.conta_id],'Você foi desafiado!',`${c.nome} (${t.nome}) desafiou o ${alvo.nome} para as ${horaBRT(p.inicio)}. Aceita?`,'./?carreira');
+      await avisar(db,[alvo.conta_id],'Você foi desafiado!',p.agora?`${c.nome} (${t.nome}) quer jogar agora contra o ${alvo.nome}. Aceita? O convite vale 10 minutos.`:`${c.nome} (${t.nome}) desafiou o ${alvo.nome} para as ${horaBRT(p.inicio)}. Aceita?`,'./?carreira');
       return {ok:true,id:p.id,inicio:p.inicio};
     }
     case 'responderDesafio': {
@@ -1704,9 +1706,9 @@ async function apiOnline(db,acao,d,agora){
         const p=await db.partida(String(d.partida)); if(!p||p.tipo!=='amistoso') erro('Desafio não encontrado.');
         if(p.b.conta_id!==c.id) erro('Esse desafio não é para você.');
         if(p.aceito||p.fim) erro('Esse desafio já foi respondido.');
-        if(agora>=p.inicio) erro('O horário desse desafio já passou.');
-        const v=p.versao; if(d.ok){ p.aceito=true; p.status='agendada' } else { p.status='recusada'; p.fim=true } p.versao++;
-        if(await db.salvarPartida(p,v)){ await avisar(db,[p.a.conta_id],d.ok?'Desafio aceito':'Desafio recusado',`${c.nome} ${d.ok?'topou':'recusou'} o jogo das ${horaBRT(p.inicio)}.`,'./?carreira'); return {ok:true} }
+        if(agora>=p.inicio) erro(p.agora?'Esse convite expirou (passou de 10 minutos).':'O horário desse desafio já passou.');
+        const v=p.versao; if(d.ok){ p.aceito=true; p.status='agendada'; if(p.agora){ p.inicio=p.prox=agora+20000 } } else { p.status='recusada'; p.fim=true } p.versao++;
+        if(await db.salvarPartida(p,v)){ await avisar(db,[p.a.conta_id],d.ok?'Desafio aceito':'Desafio recusado',p.agora?`${c.nome} ${d.ok?'topou. O jogo começa em 20 segundos':'recusou o jogo'}.`:`${c.nome} ${d.ok?'topou':'recusou'} o jogo das ${horaBRT(p.inicio)}.`,'./?carreira'); return {ok:true} }
       }
       erro('Tente de novo.');
     }
@@ -2346,6 +2348,7 @@ async function carVer(silencioso){
 function carAbrirMundo(id,dentro){
   pararPolls(); car.home='mundos';
   car.mundo=id; car.d=null; car.aba='franquia'; sel=null;
+  clearInterval(car.amPoll); car.amPoll=setInterval(async()=>{ if(view==='carreira'&&car.mundo&&car.aba==='amistosos'&&!car.partidaId&&!car.ocupado&&(car.amL||[]).some(p=>!p.fim&&(!p.aceito||Date.now()<p.inicio+60000))){ const a0=JSON.stringify(car.amL); try{ await carAmCarregar() }catch(e){} if(JSON.stringify(car.amL)!==a0) render() } },4000);
   clearInterval(car.poll); car.poll=setInterval(async()=>{ if(view==='carreira'&&car.mundo&&!car.ocupado){ const v0=car.d&&car.d.mundo.versao; await carVer(true); if(car.d&&car.d.mundo.versao!==v0) render() } },15000);
   if(dentro) return carVer();
   carFaz(()=>carVer());
@@ -2480,7 +2483,7 @@ function carAmistosos(){
   const outros=d.times.filter(x=>!x.bot&&x.conta_id&&x.id!==meu.id);
   const L=car.amL; const ganho=Math.max(1,Math.round(({1:6,2:4,3:3}[meu.div]||3)*.5));
   const linha=p=>{ const souA=p.a.time_id===meu.id, adv=souA?p.b:p.a, conv=!p.aceito&&!p.fim, ao=!p.fim&&n>=p.inicio, venci=p.fim&&p.vencedor&&((p.vencedor==='a')===souA);
-    const st=p.status==='recusada'?'recusado':p.status==='expirada'?'ninguém respondeu':conv?(souA?'esperando resposta':'te desafiou'):p.fim&&p.placar?`${venci?'vitória':'derrota'} ${souA?p.placar[0]:p.placar[1]} a ${souA?p.placar[1]:p.placar[0]}`:ao?'ao vivo':`${dataHora(p.inicio)}`;
+    const st=p.status==='recusada'?'recusado':p.status==='expirada'?'ninguém respondeu':conv?(souA?(p.agora?'esperando ele aceitar':'esperando resposta'):(p.agora?'quer jogar agora':'te desafiou')):p.fim&&p.placar?`${venci?'vitória':'derrota'} ${souA?p.placar[0]:p.placar[1]} a ${souA?p.placar[1]:p.placar[0]}`:ao?'ao vivo':`${dataHora(p.inicio)}`;
     const bt=conv&&!souA?`<div class="row"><button class="btn sm" data-a="amAceitar" data-v="${esc(p.id)}">Aceitar</button><button class="btn ghost sm" data-a="amRecusar" data-v="${esc(p.id)}">Recusar</button></div>`
       :p.aceito&&(!p.fim||n<(p.fimEm||0))?`<button class="btn sm" data-a="amVer" data-v="${esc(p.id)}">${ao?'Assistir e mexer':'Acertar o time'}</button>`:'';
     return `<div class="pline${ao&&!p.fim?' live':''}"><div><span class="mut">Amistoso</span><b><i style="background:${esc(adv.cor1)}"></i>${esc(adv.nome)}</b><small>${esc(adv.tecnico||'')}</small></div><span class="pst">${st}</span>${bt}</div>` };
@@ -2488,10 +2491,10 @@ function carAmistosos(){
   return `<div class="cgrid2"><div>
     <h3>Seus amistosos</h3>${L==null?'<p class="mut">Carregando…</p>':meus.length?meus.slice(0,15).map(linha).join(''):'<p class="mut">Nenhum amistoso ainda. Desafie alguém aí do lado.</p>'}
     <h3>Desafiar alguém da liga</h3>${outros.length?outros.map(t=>`<div class="pline"><div><span class="mut">${DIVN[t.div]||''}</span><b><i style="background:${esc(t.cor1)}"></i>${esc(t.nome)}</b><small>${esc(t.tecnico||'')}</small></div>
-      <select id="amQ-${esc(t.id)}" aria-label="Quando"><option value="5">daqui a 5 min</option><option value="30" selected>daqui a 30 min</option><option value="60">daqui a 1 h</option><option value="21h">hoje às 21h</option></select>
+      <select id="amQ-${esc(t.id)}" aria-label="Quando"><option value="agora" selected>agora (quando ele aceitar)</option><option value="5">daqui a 5 min</option><option value="30">daqui a 30 min</option><option value="60">daqui a 1 h</option><option value="21h">hoje às 21h</option></select>
       <button class="btn sm" data-a="amDesafiar" data-v="${esc(t.id)}">Desafiar</button></div>`).join('')
       :`<p class="mut">Ainda não tem outro técnico nesta liga. Chame a turma pelo botão "Chamar amigos" lá em cima.</p>`}
-  </div><aside class="resumo"><h3>Como funciona</h3><ul class="lista"><li>O outro técnico precisa aceitar antes do horário marcado.</li><li>O jogo é ao vivo, com quartos de 3 minutos, e dá para mexer no time durante a partida.</li><li>Não conta na tabela da liga nem no ranking.</li><li>Quem vence leva metade do prêmio de uma vitória na liga (hoje, $${ganho} para você). Só os 3 primeiros amistosos vencidos no dia pagam.</li></ul></aside></div>`;
+  </div><aside class="resumo"><h3>Como funciona</h3><ul class="lista"><li>Com "agora", o jogo começa 20 segundos depois que o outro técnico aceitar. Se ele não responder em 10 minutos, o convite cai.</li><li>Com horário marcado, ele precisa aceitar antes do horário.</li><li>O jogo é ao vivo, com quartos de 3 minutos, e dá para mexer no time durante a partida.</li><li>Não conta na tabela da liga nem no ranking.</li><li>Quem vence leva metade do prêmio de uma vitória na liga (hoje, $${ganho} para você). Só os 3 primeiros amistosos vencidos no dia pagam.</li></ul></aside></div>`;
 }
 async function carAmCarregar(){ const m=car.d&&car.d.mundo; if(!m) return; const r=await capi('online',{}); car.amL=(r.partidas||[]).filter(p=>p.fase==='Amistoso da liga'&&(p.a.mundo_id===m.id||p.b.mundo_id===m.id)) }
 // ===== Trocas entre técnicos =====
@@ -2576,7 +2579,7 @@ function carAcao(a,b){
   if(a==='carVoltar'){ clearInterval(car.poll); car.mundo=null; car.d=null; carFaz(async()=>{ await carEu(); await carPublicos() }); return true }
   if(a==='carAtualizar'){ carFaz(()=>carVer()); return true }
   if(a==='carAba'){ car.aba=v; sel=null; if(v==='amistosos'){ car.amL=null; carFaz(carAmCarregar) } render(); return true }
-  if(a==='amDesafiar'){ const q=document.getElementById('amQ-'+v)?.value||'30'; carFaz(async()=>{ await capi('desafiar',{time:carMeu().id,alvo:v,quando:q,liga:true}); await carAmCarregar() },'Desafio enviado. Ele recebe um aviso e precisa aceitar.'); return true }
+  if(a==='amDesafiar'){ const q=document.getElementById('amQ-'+v)?.value||'agora'; carFaz(async()=>{ await capi('desafiar',{time:carMeu().id,alvo:v,quando:q,liga:true}); await carAmCarregar() },'Desafio enviado. Ele recebe um aviso e precisa aceitar.'); return true }
   if(a==='amAceitar'||a==='amRecusar'){ carFaz(async()=>{ await capi('responderDesafio',{partida:v,ok:a==='amAceitar'}); await carAmCarregar() },a==='amAceitar'?'Amistoso marcado.':'Desafio recusado.'); return true }
   if(a==='amVer'){ abrirPartida(v); return true }
   if(a==='trPropor'){ const T=car.troca, dir=+(document.getElementById('trDir')?.value||1), val=Math.max(0,Math.round(+(document.getElementById('trValor')?.value||0))); carFaz(async()=>{ await capi('proporTroca',{mundo:car.mundo,para:T.para,dou:T.dou,quero:T.quero,caixa:dir*val}); car.troca=null; await carVer() },'Proposta enviada.'); return true }
@@ -2736,7 +2739,7 @@ function telaRanking(){
   <table class="tab rank"><thead><tr><th>#</th><th>Franquia</th><th>Técnico</th><th>Nota</th><th>V-D</th><th>Títulos</th><th></th></tr></thead><tbody>${L.map((t,i)=>{
     const meu=t.conta_id===car.conta?.id;
     return `<tr class="${meu?'eu':''}"><td>${i+1}</td><td><i style="background:${esc(t.cor1)}"></i>${esc(t.nome)} <small class="mut">${esc(t.mundo)} · ${DIVN[t.div]||''}</small></td><td>${esc(t.tecnico)}</td><td><b>${t.elo}</b></td><td>${t.on.v}-${t.on.d}</td><td>${t.titulos||''}</td>
-    <td>${!meu&&meus.length?(car.desafiando===t.id?`<div class="row desf"><select id="desfTime">${meus.map(m=>`<option value="${esc(m.id)}">${esc(m.nome)}</option>`).join('')}</select><select id="desfQuando"><option value="5">em 5 min</option><option value="30" selected>em 30 min</option><option value="60">em 1 hora</option><option value="21h">às 21h</option></select><button class="btn sm" data-a="onDesafiar" data-v="${esc(t.id)}">Mandar</button></div>`:`<button class="btn ghost sm" data-a="onDesafio" data-v="${esc(t.id)}">Desafiar</button>`):''}</td></tr>` }).join('')||'<tr><td colspan="7">Ninguém no ranking ainda.</td></tr>'}</tbody></table></section>`;
+    <td>${!meu&&meus.length?(car.desafiando===t.id?`<div class="row desf"><select id="desfTime">${meus.map(m=>`<option value="${esc(m.id)}">${esc(m.nome)}</option>`).join('')}</select><select id="desfQuando"><option value="agora" selected>agora (quando ele aceitar)</option><option value="5">em 5 min</option><option value="30">em 30 min</option><option value="60">em 1 hora</option><option value="21h">às 21h</option></select><button class="btn sm" data-a="onDesafiar" data-v="${esc(t.id)}">Mandar</button></div>`:`<button class="btn ghost sm" data-a="onDesafio" data-v="${esc(t.id)}">Desafiar</button>`):''}</td></tr>` }).join('')||'<tr><td colspan="7">Ninguém no ranking ainda.</td></tr>'}</tbody></table></section>`;
 }
 function telaCopa(){
   const r=car.copa, voltar='<button class="voltar" data-a="onVoltar">← Voltar</button>';
