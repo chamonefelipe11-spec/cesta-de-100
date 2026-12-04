@@ -226,6 +226,7 @@ ol.idolos{padding:0;list-style:none}ol.idolos li{display:flex;align-items:center
 .chamar,.chamar p,.chamar b{color:#2a1d12}
 #chatdock .painel{color:#2a1d12}#chatdock li{color:#2a1d12;line-height:1.35}#chatdock li b{color:#8a3c0c}#chatdock li.eu b{color:#e2621b}#chatdock li.mut{color:#7a6a58}
 #chatdock input{background:#fff;color:#2a1d12;border:1px solid #0003;border-radius:8px;padding:8px 10px}#chatdock input::placeholder{color:#8a7b6a}
+button.slot.vazio{cursor:pointer;font:inherit}button.slot.vazio.sel{border-color:#f2c14e;background:#f2c14e44}
 </style><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#e2621b"><link rel="apple-touch-icon" href="icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
@@ -1026,7 +1027,7 @@ function prng(seed){ return ()=>{ seed|=0; seed=seed+0x6D2B79F5|0; let t=Math.im
   }
 })();
 const TODOS_CARREIRA=()=>[...LIGAS.lendas.jog.map(p=>p.id), ...Object.keys(JOG).filter(k=>JOG[k].fic)];
-const valorJ = id => { const p=J(id); return Math.max(2,Math.round(Math.pow(Math.max(0,(p.ovr-55)/40),2.2)*120+2)) };
+const valorJ = id => { const p=J(id); return Math.max(2,Math.round(Math.pow(Math.max(0,(p.ovr-55)/40),3)*230+2)) };
 const precoBot = id => Math.round(valorJ(id)*1.4);
 const precoVenda = id => Math.round(valorJ(id)*.6);
 
@@ -1046,7 +1047,7 @@ function criarMundoObj({nome,publico,ritmo,dono},agora){
   let cursor=0;
   for(const div of [1,2,3]){
     const fatia=todos.slice(cursor,cursor+92); cursor+=92;
-    const guardados=new Set(shuffle(fatia.slice()).slice(0,20)); // vão para o mercado
+    const guardados=new Set(div===3?fatia.slice(-4):[]); // NBA e Euroliga começam todos com time; só sobram os mais fracos da G League
     const pool=fatia.filter(id=>!guardados.has(id));
     const ts=[];
     for(let i=0;i<8;i++){
@@ -1056,7 +1057,7 @@ function criarMundoObj({nome,publico,ritmo,dono},agora){
       ts.push({id:uid(),mundo_id:mundo.id,conta_id:null,bot:true,nome:nomeT,tecnico:BOTS[(i+div*3)%BOTS.length]+' Bot',sigla,cor1:c1,cor2:c2,div,
         caixa:{1:80,2:50,3:30}[div],elenco:[],el:vazio(),banco:[],bmax:7,tat:{ritmo:'normal',foco:'equil',def:'ind'},auto:true});
     }
-    pool.slice(0,72).forEach((id,k)=>{ const r=Math.floor(k/8), i=r%2?7-(k%8):k%8; ts[i].elenco.push(id) });
+    pool.forEach((id,k)=>{ const r=Math.floor(k/8), i=r%2?7-(k%8):k%8; ts[i].elenco.push(id) });
     for(const t of ts){ ajustarElencoBot(t); times.push(t) }
     mundo.estado.cal[div]=calendario(shuffle(ts.map(t=>t.id)));
   }
@@ -1333,6 +1334,7 @@ async function api(db,acao,d,agora){
         if(dono&&dono.id===t.id) erro('Ele já é seu.');
         if(dono&&!dono.bot) erro('Esse jogador é de outro técnico humano.');
         if(dono&&dono.elenco.length<=ELENCO_MIN+2) erro(`${dono.nome} não vende: elenco curto.`);
+        if(dono&&dono.elenco.slice().sort((a,b)=>J(b).ovr-J(a).ovr).slice(0,2).includes(pid)) erro(`${J(pid).nome} é um dos dois craques do ${dono.nome}. O time não vende.`);
         const preco=dono?precoBot(pid):valorJ(pid); if(t.caixa<preco) erro(`Custa $${preco} e você tem $${t.caixa}.`);
         t.caixa-=preco; t.elenco.push(pid); t.banco.push(pid);
         const salvar=[t];
@@ -1996,7 +1998,7 @@ function quadra(lin,{clic=false,grande=false,en=null}={}){
   return `<div class="court${grande?' big':''}">
   <svg class="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect x="2" y="2" width="96" height="96" rx="2"/><path d="M33 98 V62 H67 V98"/><circle cx="50" cy="62" r="13"/><path d="M8 98 V80 Q8 38 50 36 Q92 38 92 80 V98"/></svg>
   ${POS.map(s=>{ const id=lin[s], [x,y]=lug[s];
-    if(!id) return `<div class="slot vazio" style="left:${x}%;top:${y}%"><b>+</b><span>${POSN[s]}</span></div>`;
+    if(!id) return clic?`<button class="slot vazio${sel===s?' sel':''}" data-slot="${s}" style="left:${x}%;top:${y}%" aria-label="Colocar ${POSN[s]}"><b>+</b><span>${POSN[s]}</span></button>`:`<div class="slot vazio" style="left:${x}%;top:${y}%"><b>+</b><span>${POSN[s]}</span></div>`;
     const p=J(id), m=posMult(p,s);
     return `<button class="slot${sel===s&&clic?' sel':''}${m<1?' fora':''}" ${clic?`data-slot="${s}"`:'disabled'} style="left:${x}%;top:${y}%">${avatar(p,grande?46:34)}<span class="nm">${esc(curto(p.nome))}</span><span class="ps">${s} · ${ovrTxt(p)}${m<1?' ↓':''}</span>${en?enBar(en[id]??1):''}</button>`;
   }).join('')}</div>`;
@@ -2529,7 +2531,8 @@ function carElenco(){
 }
 function carMercado(){
   const d=car.d, meu=carMeu(), F=car.filtro, donoDe={}; for(const t of d.times) for(const id of t.elenco) donoDe[id]=t;
-  let L=TODOS_CARREIRA().filter(id=>{ const o=donoDe[id]; return !o || (o.bot && o.elenco.length>ELENCO_MIN+2) });
+  const craque=new Set(); for(const t of d.times) if(t.bot) t.elenco.slice().sort((a,b)=>J(b).ovr-J(a).ovr).slice(0,2).forEach(id=>craque.add(id));
+  let L=TODOS_CARREIRA().filter(id=>{ const o=donoDe[id]; return !o || (o.bot && o.elenco.length>ELENCO_MIN+2 && !craque.has(id)) });
   if(F.livres) L=L.filter(id=>!donoDe[id]);
   if(F.pos) L=L.filter(id=>J(id).pos.includes(F.pos));
   const preco=id=>donoDe[id]?precoBot(id):valorJ(id);
@@ -2539,7 +2542,7 @@ function carMercado(){
   return `<div class="filtros"><div class="seg sm">${['','PG','SG','SF','PF','C'].map(p=>`<button class="${F.pos===p?'on':''}" data-a="carFiltro" data-k="pos" data-v="${p}">${p?POSN[p]:'Todas'}</button>`).join('')}</div>
     <div class="seg sm">${[['','Qualquer preço'],[String(meu.caixa),`Até $${meu.caixa} (cabe no caixa)`],['20','Até $20']].map(([v,n])=>`<button class="${F.max===v?'on':''}" data-a="carFiltro" data-k="max" data-v="${v}">${n}</button>`).join('')}</div>
     <div class="seg sm"><button class="${!F.livres?'on':''}" data-a="carFiltro" data-k="livres" data-v="">Livres e bots</button><button class="${F.livres?'on':''}" data-a="carFiltro" data-k="livres" data-v="1">Só livres</button><button class="${F.ordem==='preco'?'on':''}" data-a="carFiltro" data-k="ordem" data-v="${F.ordem==='preco'?'ovr':'preco'}">${F.ordem==='preco'?'Ordenar por nota':'Ordenar por preço'}</button></div></div>
-    <p class="mut">Caixa: <b>$${meu.caixa}</b> · elenco ${meu.elenco.length}/${ELENCO_MAX}. Jogador livre custa o valor de mercado; comprar de um time dos bots custa 40% a mais. Vender devolve 60% do valor.</p>
+    <p class="mut">Caixa: <b>$${meu.caixa}</b> · elenco ${meu.elenco.length}/${ELENCO_MAX}. Cada jogador existe uma vez só por liga: se alguém tem, ninguém mais tem. Livre custa o valor de mercado; comprar de um time dos bots custa 40% a mais, e os bots não vendem os dois melhores do elenco. Vender devolve 60% do valor.</p>
     <div class="plist merc">${L.slice(0,80).map(id=>{ const p=J(id), o=donoDe[id], pr=preco(id), ev=d.mundo.evo[id]||0;
       return `<div class="prow">${avatar(p,32)}<div><b>${esc(p.nome)}</b><small>${p.pos.join('/')} · ${altTxt(p.alt)} · ${ARQ_NOME[p.arq]} · ${o?`no ${esc(o.nome)} (${DIVN[o.div]})`:'livre'}</small></div><span class="ov">${p.ovr}${ev?`<small class="${ev>0?'pos':'neg'}">${ev>0?'+':''}${ev}</small>`:''}</span><button class="btn sm" data-a="carComprar" data-v="${esc(id)}" ${cheio||pr>meu.caixa?'disabled':''}>$${pr}</button></div>` }).join('')||'<p class="mut">Ninguém com esses filtros.</p>'}</div>`;
 }

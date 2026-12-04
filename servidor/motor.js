@@ -791,7 +791,7 @@ function prng(seed){ return ()=>{ seed|=0; seed=seed+0x6D2B79F5|0; let t=Math.im
   }
 })();
 const TODOS_CARREIRA=()=>[...LIGAS.lendas.jog.map(p=>p.id), ...Object.keys(JOG).filter(k=>JOG[k].fic)];
-const valorJ = id => { const p=J(id); return Math.max(2,Math.round(Math.pow(Math.max(0,(p.ovr-55)/40),2.2)*120+2)) };
+const valorJ = id => { const p=J(id); return Math.max(2,Math.round(Math.pow(Math.max(0,(p.ovr-55)/40),3)*230+2)) };
 const precoBot = id => Math.round(valorJ(id)*1.4);
 const precoVenda = id => Math.round(valorJ(id)*.6);
 
@@ -811,7 +811,7 @@ function criarMundoObj({nome,publico,ritmo,dono},agora){
   let cursor=0;
   for(const div of [1,2,3]){
     const fatia=todos.slice(cursor,cursor+92); cursor+=92;
-    const guardados=new Set(shuffle(fatia.slice()).slice(0,20)); // vão para o mercado
+    const guardados=new Set(div===3?fatia.slice(-4):[]); // NBA e Euroliga começam todos com time; só sobram os mais fracos da G League
     const pool=fatia.filter(id=>!guardados.has(id));
     const ts=[];
     for(let i=0;i<8;i++){
@@ -821,7 +821,7 @@ function criarMundoObj({nome,publico,ritmo,dono},agora){
       ts.push({id:uid(),mundo_id:mundo.id,conta_id:null,bot:true,nome:nomeT,tecnico:BOTS[(i+div*3)%BOTS.length]+' Bot',sigla,cor1:c1,cor2:c2,div,
         caixa:{1:80,2:50,3:30}[div],elenco:[],el:vazio(),banco:[],bmax:7,tat:{ritmo:'normal',foco:'equil',def:'ind'},auto:true});
     }
-    pool.slice(0,72).forEach((id,k)=>{ const r=Math.floor(k/8), i=r%2?7-(k%8):k%8; ts[i].elenco.push(id) });
+    pool.forEach((id,k)=>{ const r=Math.floor(k/8), i=r%2?7-(k%8):k%8; ts[i].elenco.push(id) });
     for(const t of ts){ ajustarElencoBot(t); times.push(t) }
     mundo.estado.cal[div]=calendario(shuffle(ts.map(t=>t.id)));
   }
@@ -1098,6 +1098,7 @@ async function api(db,acao,d,agora){
         if(dono&&dono.id===t.id) erro('Ele já é seu.');
         if(dono&&!dono.bot) erro('Esse jogador é de outro técnico humano.');
         if(dono&&dono.elenco.length<=ELENCO_MIN+2) erro(`${dono.nome} não vende: elenco curto.`);
+        if(dono&&dono.elenco.slice().sort((a,b)=>J(b).ovr-J(a).ovr).slice(0,2).includes(pid)) erro(`${J(pid).nome} é um dos dois craques do ${dono.nome}. O time não vende.`);
         const preco=dono?precoBot(pid):valorJ(pid); if(t.caixa<preco) erro(`Custa $${preco} e você tem $${t.caixa}.`);
         t.caixa-=preco; t.elenco.push(pid); t.banco.push(pid);
         const salvar=[t];
