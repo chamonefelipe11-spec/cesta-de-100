@@ -1290,15 +1290,27 @@ async function avancarPartida(db,p,agora,copa){
     jogarQuarto(S,g);
     p.qfeitos++; p.prox=p.inicio+p.qfeitos*p.quarto; mudou=true;
     if(g.fim){ p.fim=true; p.status='fim'; p.vencedor=g.pa>g.pb?'a':'b'; p.placar=[g.pa,g.pb]; p.fimEm=T+Math.round(p.quarto*.85);
-      const A=p.a,B=p.b,k=p.tipo==='amistosa'?0:(A.bot||B.bot)?12:(p.tipo==='amistoso'?16:24),dl=deltaElo(A.elo||ELO0,B.elo||ELO0,p.vencedor==='a',k); p.elo={a:A.bot?0:dl,b:B.bot?0:-dl} }
+      const A=p.a,B=p.b,k=(p.tipo==='amistosa'||p.liga)?0:(A.bot||B.bot)?12:(p.tipo==='amistoso'?16:24),dl=deltaElo(A.elo||ELO0,B.elo||ELO0,p.vencedor==='a',k); p.elo={a:A.bot?0:dl,b:B.bot?0:-dl} }
     if(g.log.length>420) g.log=g.log.slice(-420);
   }
   return mudou;
 }
 function deltaElo(ea,eb,venceuA,k){ const exp=1/(1+Math.pow(10,(eb-ea)/400)); return Math.round(k*((venceuA?1:0)-exp)) }
+const AMISTOSOS_PAGOS=3;
 async function posJogo(db,p,agora){
   // nota de técnico e prêmio de copa ficam guardados no time (dentro do mundo, com trava)
-  const A=p.a, B=p.b, va=p.vencedor==='a'; if(!p.elo||p.tipo==='amistosa') return;
+  const A=p.a, B=p.b, va=p.vencedor==='a';
+  if(p.liga){ // amistoso dentro da liga: não mexe no ranking; o vencedor leva metade do prêmio de vitória da sua divisão (até 3 por dia)
+    if(!p.vencedor) return;
+    try{ await comLock(db,p.liga,(m,times)=>{
+      const W=times.find(x=>x.id===(va?A:B).time_id), L=times.find(x=>x.id===(va?B:A).time_id); if(!W||!L) return {salvar:[]};
+      const h=hojeBRT(agora), dia=`${h.y}-${h.m}-${h.d}`; if(!W.amDia||W.amDia.d!==dia) W.amDia={d:dia,n:0};
+      let ganho=0; if(W.amDia.n<AMISTOSOS_PAGOS){ ganho=Math.max(1,Math.round((PREMIO[W.div]||PREMIO[3]).v*.5)); W.caixa+=ganho; W.amDia.n++ }
+      const pl=p.placar||[0,0]; noticia(m,`Amistoso: ${W.nome} venceu o ${L.nome} por ${Math.max(...pl)} a ${Math.min(...pl)}${ganho?` e levou $${ganho}`:''}.`,agora);
+      return {salvar:[W]} }) }catch(e){}
+    return;
+  }
+  if(!p.elo||p.tipo==='amistosa') return;
   for(const [r,dl,ganhou] of [[A,p.elo.a,va],[B,p.elo.b,!va]]){
     if(r.bot||!r.mundo_id) continue;
     try{ await comLock(db,r.mundo_id,(m,times)=>{ const t=times.find(x=>x.id===r.time_id); if(!t) return {salvar:[]};
@@ -1441,8 +1453,10 @@ async function apiOnline(db,acao,d,agora){
       if(!alvo||!alvo.conta_id) erro('Só dá para desafiar franquias de outros técnicos.');
       if(alvo.conta_id===c.id) erro('Escolha a franquia de outro técnico.');
       const pend=(await db.partidasDaConta(c.id)).filter(p=>p.tipo==='amistoso'&&!p.fim&&p.a.conta_id===c.id); if(pend.length>=5) erro('Você já tem 5 desafios em aberto.');
+      if(d.liga&&alvo.mundo_id!==t.mundo_id) erro('Amistoso da liga só com times da mesma liga.');
       const [ma,mb]=[await db.mundo(t.mundo_id),await db.mundo(alvo.mundo_id)];
-      const p=novaPartida({tipo:'amistoso',fase:'Amistoso',a:refTime(t,ma),b:refTime(alvo,mb),inicio:proximoHorario(String(d.quando||'30'),agora),quarto:180000,aceito:false});
+      const p=novaPartida({tipo:'amistoso',fase:d.liga?'Amistoso da liga':'Amistoso',a:refTime(t,ma),b:refTime(alvo,mb),inicio:proximoHorario(String(d.quando||'30'),agora),quarto:180000,aceito:false});
+      if(d.liga) p.liga=t.mundo_id;
       await db.inserirPartidas([p]);
       await avisar(db,[alvo.conta_id],'Você foi desafiado!',`${c.nome} (${t.nome}) desafiou o ${alvo.nome} para as ${horaBRT(p.inicio)}. Aceita?`,'./?carreira');
       return {ok:true,id:p.id,inicio:p.inicio};
