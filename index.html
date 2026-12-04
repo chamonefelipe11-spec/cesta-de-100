@@ -227,6 +227,20 @@ ol.idolos{padding:0;list-style:none}ol.idolos li{display:flex;align-items:center
 #chatdock .painel{color:#2a1d12}#chatdock li{color:#2a1d12;line-height:1.35}#chatdock li b{color:#8a3c0c}#chatdock li.eu b{color:#e2621b}#chatdock li.mut{color:#7a6a58}
 #chatdock input{background:#fff;color:#2a1d12;border:1px solid #0003;border-radius:8px;padding:8px 10px}#chatdock input::placeholder{color:#8a7b6a}
 button.slot.vazio{cursor:pointer;font:inherit}button.slot.vazio.sel{border-color:#f2c14e;background:#f2c14e44}
+
+/* ajustes de interface */
+.carabas{scrollbar-width:none;gap:2px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+.carabas::-webkit-scrollbar{display:none}.carabas button{flex:0 0 auto}
+.carabas button:last-child{margin-right:24px}
+.tab td:first-child{padding-left:10px;white-space:nowrap}.tab td:first-child .mut{display:inline-block;min-width:1.4em}.tab i{margin-right:6px;vertical-align:-1px}
+form label.auto,label.auto{display:flex;flex-direction:row;align-items:center;gap:10px}
+.cartao+h2,.cartao+h3,section+h2{margin-top:28px}
+details.regras summary{flex-wrap:wrap;row-gap:2px}
+#chatdock .emos .lista{display:flex;gap:4px}#chatdock .emos .lista[hidden]{display:none}
+#chatdock .emos .tgl.on{background:#ffffff22}
+body.comdock{padding-bottom:76px}
+@media(min-width:761px){.filtros .seg.sm{display:flex;flex-wrap:wrap;gap:6px}.filtros .seg.sm button{flex:0 0 auto;padding:6px 14px}}
+@media(max-width:760px){.abas{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent)}.abas>*:last-child{margin-right:20px}.abas::-webkit-scrollbar{display:none}.abas>*{flex:0 0 auto}}
 </style><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#e2621b"><link rel="apple-touch-icon" href="icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
@@ -2017,7 +2031,8 @@ const barra=(r,v)=>`<div class="bar"><span>${r}</span><i style="width:${Math.max
 function attrs(p){ if(S&&!(S.cfg.ovr||S.fase==='fim')) return '<p class="mut">Notas escondidas até o fim do campeonato.</p>';
   return `<div class="attrs">${barra('Ataque',p.at)}${barra('Defesa',p.df)}${barra('Três',p.tr)}${barra('Rebote',p.rb)}${barra('Passe',p.ps)}${barra('Velocidade',p.vel)}${barra('Decisão',p.clu)}</div>` }
 
-function render(){ render0(); animAposRender(); somSala(); chatUI() }
+function render(){ render0(); animAposRender(); somSala(); chatUI(); abaVisivel() }
+function abaVisivel(){ for(const n of document.querySelectorAll('.carabas,.abas')){ const on=n.querySelector('.on'); if(on&&n.scrollWidth>n.clientWidth){ const x=on.offsetLeft-n.offsetLeft-(n.clientWidth-on.offsetWidth)/2; if(Math.abs(n.scrollLeft-x)>20) n.scrollLeft=Math.max(0,x) } } }
 function render0(){
   const app=$('#app');
   document.body.dataset.view=view;
@@ -2515,7 +2530,7 @@ function carTrocas(){
       <div class="row"><select id="trDir" aria-label="Dinheiro"><option value="1" ${T.caixa>=0?'selected':''}>e eu pago</option><option value="-1" ${T.caixa<0?'selected':''}>e eu recebo</option></select><span>$</span><input id="trValor" type="number" min="0" max="500" value="${Math.abs(T.caixa)}" style="width:90px" aria-label="Valor"><button class="btn" data-a="trPropor" ${(T.dou.length||T.quero.length)?'':'disabled'}>Mandar proposta</button></div>
       <p class="mut">O outro técnico tem 48 h para responder. Ninguém pode ficar com menos de 5 jogadores. Seu caixa: $${meu.caixa}.</p>`:''}`
       :'<p class="mut">Só dá para trocar com franquias de outros técnicos desta liga. Chame a turma pelo botão "Chamar amigos" na aba Franquia.</p>'}
-  </div><aside class="resumo"><h3>Como funciona</h3><p class="mut">Escolha quem você manda e quem você quer, e se tem dinheiro no meio. Quando o outro aceitar, os jogadores trocam de time na hora e a notícia sai no mundo.</p></aside></div>`;
+  </div><aside class="resumo"><h3>Como funciona</h3><p class="mut">Escolha quem você manda e quem você quer, e se tem dinheiro no meio. Quando o outro aceitar, os jogadores trocam de time na hora e a notícia sai na liga.</p></aside></div>`;
 }
 function tabelaDiv(div,compacto){
   const d=car.d, T=d.mundo.tab, L=carTab(div), n=L.length;
@@ -3091,12 +3106,14 @@ function emoVoa(e,nome){
 }
 function chatUI(){
   let el=document.getElementById('chatdock');
+  document.body.classList.toggle('comdock',!!(view==='sala'&&S));
   if(!(view==='sala'&&S)){ if(el) el.remove(); return }
   if(!el){
     el=document.createElement('div'); el.id='chatdock'; document.body.appendChild(el);
-    el.innerHTML=`<div class="painel" hidden><ul aria-live="polite"></ul><form><input maxlength="140" placeholder="Manda a zoeira…" aria-label="Mensagem" autocomplete="off"><button class="btn sm">Enviar</button></form></div><div class="emos">${EMOS.map(e=>`<button type="button" data-emo="${e}" aria-label="Reagir ${e}">${e}</button>`).join('')}<button type="button" class="abrir" data-chat="1" aria-label="Abrir chat">💬<b class="nv"></b></button></div>`;
+    el.innerHTML=`<div class="painel" hidden><ul aria-live="polite"></ul><form><input maxlength="140" placeholder="Manda a zoeira…" aria-label="Mensagem" autocomplete="off"><button class="btn sm">Enviar</button></form></div><div class="emos"><span class="lista" hidden>${EMOS.map(e=>`<button type="button" data-emo="${e}" aria-label="Reagir ${e}">${e}</button>`).join('')}</span><button type="button" class="tgl" data-tgl="1" aria-label="Reações" aria-expanded="false">😀</button><button type="button" class="abrir" data-chat="1" aria-label="Abrir chat">💬<b class="nv"></b></button></div>`;
     el.addEventListener('click',e=>{ const b=e.target.closest('button[type=button]'); if(!b) return;
       if(b.dataset.emo) chatMandar(null,b.dataset.emo);
+      else if(b.dataset.tgl){ const l=el.querySelector('.lista'); l.hidden=!l.hidden; b.classList.toggle('on',!l.hidden); b.setAttribute('aria-expanded',String(!l.hidden)) }
       else if(b.dataset.chat){ chatAberto=!chatAberto; chatNovas=0; chatUI(); if(chatAberto) setTimeout(()=>el.querySelector('input').focus(),30) } });
     el.querySelector('form').addEventListener('submit',e=>{ e.preventDefault(); const i=el.querySelector('input'); chatMandar(i.value); i.value='' });
   }
