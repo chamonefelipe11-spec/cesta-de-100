@@ -215,6 +215,12 @@ ol.idolos{padding:0;list-style:none}ol.idolos li{display:flex;align-items:center
 .trcols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:10px 0}.trj{display:flex;align-items:center;gap:6px;padding:4px 0;font-size:13px;cursor:pointer}.trj span{flex:1}.trj small{color:#7a6a58}
 @media(max-width:640px){.trcols{grid-template-columns:1fr}}
 .tabsconta{margin-bottom:14px}
+.mm{border-left:4px solid #e2621b}.mmbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.mmbtns .btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:12px 14px}.mmbtns small{font-weight:500;opacity:.85;font-size:12px}
+@media(max-width:560px){.mmbtns{grid-template-columns:1fr}}
+.mm.buscando h3{display:flex;align-items:center;gap:10px}.radar{width:14px;height:14px;border-radius:50%;background:#e2621b;position:relative;flex:none}.radar::after{content:'';position:absolute;inset:-6px;border-radius:50%;border:2px solid #e2621b;animation:radar 1.4s ease-out infinite}
+@keyframes radar{from{transform:scale(.4);opacity:1}to{transform:scale(1.6);opacity:0}}
+@media (prefers-reduced-motion:reduce){.radar::after{animation:none}}
+.rapido{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:10px}.rapido h2{margin-bottom:4px}
 </style><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#e2621b"><link rel="apple-touch-icon" href="icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
@@ -1439,6 +1445,32 @@ function botCopa(c,i){
   const t={id:`bot-${c.id}-${i}`,nome:BOT_NOMES[i%BOT_NOMES.length],tecnico:'Bot',conta_id:null,mundo_id:null,cor1:c1,cor2:c2,elenco:el,el:vazio(),banco:[],tat:{ritmo:'normal',foco:'equil',def:'ind'},auto:true,bot:true};
   melhorEscalacaoLista(t); taticaBot(t); return t;
 }
+// ---------- procurar partida (fila) ----------
+const FILA_VIVO=15000, BOT_APOS=45000, RANQ_MAX=10*MIN;
+function janelaElo(espera){ return Math.min(600,100+Math.floor(espera/1000)*4) }
+function botParecido(t,i){
+  const ovrs=POS.map(x=>t.el&&t.el[x]).filter(id=>id&&id!=='R').map(id=>J(id).ovr), m=ovrs.length?ovrs.reduce((a,b)=>a+b,0)/ovrs.length:72;
+  let pool=TODOS_CARREIRA().filter(id=>Math.abs(J(id).ovr-(m-1))<=5); if(pool.length<12) pool=TODOS_CARREIRA();
+  const [c1,c2]=CORES[i%CORES.length];
+  const b={id:'bot-mm-'+uid().slice(0,10),nome:BOT_NOMES[i%BOT_NOMES.length],tecnico:'Bot',conta_id:null,mundo_id:null,cor1:c1,cor2:c2,elenco:shuffle(pool.slice()).slice(0,9),el:vazio(),banco:[],tat:{ritmo:'normal',foco:'equil',def:'ind'},auto:true,bot:true};
+  melhorEscalacaoLista(b); taticaBot(b); return b;
+}
+async function casarFila(db,eu,agora){
+  const cands=(await db.filaCandidatos(eu.modo,agora-FILA_VIVO)).filter(r=>r.conta_id!==eu.conta_id&&!r.partida_id);
+  const jan=janelaElo(agora-eu.desde); let melhor=null, md=1e9;
+  for(const r of cands){
+    const d=Math.abs((r.elo||ELO0)-(eu.elo||ELO0));
+    if(eu.modo==='ranqueada'&&d>Math.max(jan,janelaElo(agora-r.desde))) continue;
+    if(d<md||(d===md&&r.desde<melhor.desde)){ melhor=r; md=d }
+  }
+  if(!melhor) return null;
+  const p=novaPartida({tipo:eu.modo,fase:eu.modo==='ranqueada'?'Ranqueada':'Amistosa',a:melhor.ref,b:eu.ref,inicio:agora+2*MIN,quarto:180000});
+  if(!await db.filaCasar([eu.conta_id,melhor.conta_id],p.id)) return null;
+  await db.inserirPartidas([p]);
+  await avisar(db,[melhor.conta_id],'Adversário encontrado!',`${eu.ref.nome} (${eu.ref.tecnico}) joga contra você às ${horaBRT(p.inicio)}. Dá 2 minutos para acertar o time.`,'./?carreira');
+  return p;
+}
+const modoJogo=t=>t==='amistosa'||t==='ranqueada';
 function nextPow2(n){ let s=1; while(s<n) s*=2; return s }
 function novaPartida({copa_id=null,rodada=0,fase='',tipo='copa',a,b,inicio,quarto,aceito=true}){
   return {id:uid(),copa_id,rodada,fase,tipo,a,b,inicio,prox:inicio,quarto,qfeitos:0,status:aceito?'agendada':'convite',aceito,ordens:{a:[],b:[]},snap:null,g:null,fim:false,vencedor:null,versao:1,elo:null};
@@ -1470,7 +1502,7 @@ async function avancarPartida(db,p,agora,copa){
   while(!p.fim && agora>=p.prox && guarda++<8){
     const T=p.prox;
     if(!p.snap){
-      const pega=async r=>{ if(r.bot) return copa&&copa.bots[r.time_id]; return await db.timePorId(r.time_id) };
+      const pega=async r=>{ if(r.bot) return (copa&&copa.bots[r.time_id])||(p.bots&&p.bots[r.time_id]); return await db.timePorId(r.time_id) };
       const A=await pega(p.a), B=await pega(p.b);
       if(!A||!B){ p.status='cancelada'; p.fim=true; return true }
       p.snap={a:snapTime(A),b:snapTime(B)};
@@ -1488,7 +1520,7 @@ async function avancarPartida(db,p,agora,copa){
     jogarQuarto(S,g);
     p.qfeitos++; p.prox=p.inicio+p.qfeitos*p.quarto; mudou=true;
     if(g.fim){ p.fim=true; p.status='fim'; p.vencedor=g.pa>g.pb?'a':'b'; p.placar=[g.pa,g.pb]; p.fimEm=T+Math.round(p.quarto*.85);
-      const A=p.a,B=p.b,k=(A.bot||B.bot)?12:(p.tipo==='amistoso'?16:24),dl=deltaElo(A.elo||ELO0,B.elo||ELO0,p.vencedor==='a',k); p.elo={a:A.bot?0:dl,b:B.bot?0:-dl} }
+      const A=p.a,B=p.b,k=p.tipo==='amistosa'?0:(A.bot||B.bot)?12:(p.tipo==='amistoso'?16:24),dl=deltaElo(A.elo||ELO0,B.elo||ELO0,p.vencedor==='a',k); p.elo={a:A.bot?0:dl,b:B.bot?0:-dl} }
     if(g.log.length>420) g.log=g.log.slice(-420);
   }
   return mudou;
@@ -1496,7 +1528,7 @@ async function avancarPartida(db,p,agora,copa){
 function deltaElo(ea,eb,venceuA,k){ const exp=1/(1+Math.pow(10,(eb-ea)/400)); return Math.round(k*((venceuA?1:0)-exp)) }
 async function posJogo(db,p,agora){
   // nota de técnico e prêmio de copa ficam guardados no time (dentro do mundo, com trava)
-  const A=p.a, B=p.b, va=p.vencedor==='a'; if(!p.elo) return;
+  const A=p.a, B=p.b, va=p.vencedor==='a'; if(!p.elo||p.tipo==='amistosa') return;
   for(const [r,dl,ganhou] of [[A,p.elo.a,va],[B,p.elo.b,!va]]){
     if(r.bot||!r.mundo_id) continue;
     try{ await comLock(db,r.mundo_id,(m,times)=>{ const t=times.find(x=>x.id===r.time_id); if(!t) return {salvar:[]};
@@ -1615,7 +1647,7 @@ async function apiOnline(db,acao,d,agora){
       let meu=null;
       if(lado){ if(p.snap) meu=p.snap[lado]; else { const t=await db.timePorId(p[lado].time_id); if(t) meu=snapTime(t) } }
       const ord=lado?(p.ordens[lado]||[]):[], ult=ord[ord.length-1]||null;
-      const {ordens,snap,...pub}=p;
+      const {ordens,snap,bots:_b,...pub}=p;
       return {agora,partida:{...pub,snapRivais:p.snap?{a:{nome:p.snap.a.nome,elenco:p.snap.a.elenco},b:{nome:p.snap.b.nome,elenco:p.snap.b.elenco}}:null},lado,meu,ordem:ult};
     }
     case 'ordem': {
@@ -1689,6 +1721,42 @@ async function apiOnline(db,acao,d,agora){
     case 'pushSair': { if(d.endpoint) await db.apagarPush(String(d.endpoint)); return {ok:true} }
     case 'pushTeste': { const c=await auth(); await avisar(db,[c.id],'Avisos ligados 🏀','É assim que vai chegar o aviso dos seus jogos.','./?carreira'); return {ok:true} }
     case 'tick': { await processarOnline(db,agora); await avisosDeInicio(db,agora); return {ok:true} }
+    case 'procurar': {
+      const c=await auth(), modo=d.modo==='ranqueada'?'ranqueada':'amistosa', t=await meuTimeId(c,d.time);
+      if((t.elenco||[]).length<5) erro('Sua franquia precisa de pelo menos 5 jogadores.');
+      const ativa=(await db.partidasDaConta(c.id)).find(p=>modoJogo(p.tipo)&&!p.fim);
+      if(ativa) return {partida:ativa.id};
+      const antes=await db.filaPegar(c.id);
+      if(antes&&antes.partida_id){ await db.filaApagar(c.id); return {partida:antes.partida_id} }
+      const m=await db.mundo(t.mundo_id);
+      const eu={conta_id:c.id,time_id:t.id,modo,elo:t.elo||ELO0,desde:agora,visto:agora,partida_id:null,ref:refTime(t,m)};
+      await db.filaSalvar(eu);
+      const p=await casarFila(db,eu,agora); if(p){ await db.filaApagar(c.id); return {partida:p.id} }
+      return {procurando:true,desde:agora,modo,naFila:(await db.filaCandidatos(modo,agora-FILA_VIVO)).length};
+    }
+    case 'statusFila': {
+      const c=await auth(), eu=await db.filaPegar(c.id);
+      if(!eu) return {procurando:false};
+      if(eu.partida_id){ await db.filaApagar(c.id); return {partida:eu.partida_id} }
+      await db.filaVisto(c.id,agora);
+      const p=await casarFila(db,eu,agora); if(p){ await db.filaApagar(c.id); return {partida:p.id} }
+      const esp=agora-eu.desde;
+      if(eu.modo==='amistosa'&&esp>=BOT_APOS){
+        const t=await db.timePorId(eu.time_id); if(!t){ await db.filaApagar(c.id); erro('Franquia não encontrada.') }
+        const b=botParecido(t,Math.floor(Math.random()*16));
+        const pb=novaPartida({tipo:'amistosa',fase:'Amistosa',a:eu.ref,b:{time_id:b.id,mundo_id:null,mundo:'',nome:b.nome,tecnico:'Bot',conta_id:null,cor1:b.cor1,cor2:b.cor2,bot:true,elo:ELO0},inicio:agora+MIN,quarto:180000});
+        pb.bots={[b.id]:b};
+        if(await db.filaCasar([c.id],pb.id)){ await db.inserirPartidas([pb]); await db.filaApagar(c.id); return {partida:pb.id,bot:true} }
+        const de=await db.filaPegar(c.id); if(de&&de.partida_id){ await db.filaApagar(c.id); return {partida:de.partida_id} }
+      }
+      if(eu.modo==='ranqueada'&&esp>=RANQ_MAX){ await db.filaApagar(c.id); return {procurando:false,expirou:true} }
+      return {procurando:true,desde:eu.desde,modo:eu.modo,janela:janelaElo(esp),naFila:(await db.filaCandidatos(eu.modo,agora-FILA_VIVO)).length};
+    }
+    case 'sairFila': {
+      const c=await auth(), eu=await db.filaPegar(c.id);
+      if(eu&&eu.partida_id){ await db.filaApagar(c.id); return {partida:eu.partida_id} }
+      await db.filaApagar(c.id); return {ok:true};
+    }
     case 'ranking': {
       const L=await db.rankingTimes(60), ms={};
       for(const t of L) if(!ms[t.mundo_id]){ const m=await db.mundo(t.mundo_id); ms[t.mundo_id]=m?m.nome:'' }
@@ -1955,7 +2023,7 @@ function telaHome(){
       <div class="rostos">${L.jog.slice(0,6).map(p=>avatar(p,40)).join('')}</div>
       <div class="row"><button class="btn" data-a="criar" data-liga="${k}">Criar sala</button><button class="btn ghost" data-a="treino" data-liga="${k}">Treinar contra bots</button></div>
     </article>`).join('')}</section>
-  <section class="band"><h2>Salas abertas agora</h2><div id="publicas" class="publicas"><p class="mut">Procurando salas…</p></div></section>
+  <section class="band"><div class="rapido"><div><h2>Salas abertas agora</h2><p class="mut">Sem turma? O jogo te coloca na sala pública mais cheia. Se não tiver nenhuma, abre uma para quem chegar depois.</p></div><button class="btn big" data-a="rapido">🎲 Jogar com desconhecidos</button></div><div id="publicas" class="publicas"><p class="mut">Procurando salas…</p></div></section>
   <section class="band carreira-cta"><div><h2>Modo carreira</h2><p>Assuma uma franquia na G League e suba até a NBA. Cada mundo tem três divisões com acesso e rebaixamento, as rodadas rodam sozinhas no servidor e você mexe no elenco, na tática e no mercado quando quiser. Jogue com os amigos no mesmo mundo ou em vários ao mesmo tempo.</p></div><button class="btn big" data-a="carreira">Abrir modo carreira</button></section>`;
 }
 function notaSVG(){
@@ -2197,6 +2265,12 @@ function dbLocal(){
   let tS=null; const salva=()=>{ clearTimeout(tS); tS=setTimeout(()=>{ try{ localStorage.setItem(K,JSON.stringify(D)) }catch(e){} },400) }, cl=x=>JSON.parse(JSON.stringify(x));
   return { _D:D,
     async contaPorNome(n){ return cl(Object.values(D.contas).find(c=>c.nome_norm===n)||null) },
+    async filaPegar(cid){ return cl((D.fila||{})[cid]||null) },
+    async filaSalvar(r){ D.fila=D.fila||{}; D.fila[r.conta_id]=cl(r); salva() },
+    async filaApagar(cid){ if(D.fila) delete D.fila[cid]; salva() },
+    async filaVisto(cid,t){ const r=(D.fila||{})[cid]; if(r&&!r.partida_id) r.visto=t; salva() },
+    async filaCandidatos(modo,min){ return cl(Object.values(D.fila||{}).filter(r=>r.modo===modo&&!r.partida_id&&r.visto>=min)) },
+    async filaCasar(ids,pid){ const F=D.fila||{}; if(!ids.every(id=>F[id]&&!F[id].partida_id)) return false; ids.forEach(id=>F[id].partida_id=pid); salva(); return true },
     async contaPorEmail(e){ return cl(Object.values(D.contas).find(c=>c.email===e)||null) },
     async criarConta(c){ D.contas[c.id]=cl(c); salva() }, async criarSessao(tk,id){ D.sess[tk]=id; salva() },
     async contaPorToken(tk){ const id=D.sess[tk]; return id&&D.contas[id]?cl(D.contas[id]):null },
@@ -2493,6 +2567,39 @@ function partidaLinha(p,meusIds){
   return `<div class="pline${!p.fim&&n>=p.inicio||(p.fim&&n<(p.fimEm||0))?' live':''}"><div><span class="mut">${esc(p.fase||'')}</span><b><i style="background:${esc(eu.cor1)}"></i>${esc(eu.nome)} × <i style="background:${esc(adv.cor1)}"></i>${esc(adv.nome)}</b><small>${esc(adv.tecnico||'')}${adv.mundo?' · '+esc(adv.mundo):''}</small></div><span class="pst">${esc(st)}</span>
     ${conv?`<div class="row"><button class="btn sm" data-a="onAceitar" data-v="${esc(p.id)}">Aceitar</button><button class="btn ghost sm" data-a="onRecusar" data-v="${esc(p.id)}">Recusar</button></div>`:(p.status==='agendada'||p.status==='ao vivo'||p.status==='fim')?`<button class="btn sm" data-a="onPartida" data-v="${esc(p.id)}">${p.fim&&n>=(p.fimEm||0)?'Ver jogo':'Abrir'}</button>`:''}</div>`;
 }
+// ===== Procurar partida (fila) =====
+function cartaoProcurar(o){
+  if(!o.times.length) return '';
+  const F=car.fila;
+  if(F) return `<div class="cartao mm buscando" aria-live="polite"><h3><span class="radar" aria-hidden="true"></span>Procurando adversário · ${F.modo==='ranqueada'?'ranqueada':'amistosa'}</h3>
+    <p><b id="filaT">${mmss(Date.now()-F.desde)}</b> · ${F.naFila||1} ${(F.naFila||1)===1?'técnico':'técnicos'} na fila agora</p>
+    <p class="mut">${F.modo==='amistosa'?'Se ninguém aparecer em 45 segundos, você joga contra um bot do seu nível.':'Só junta gente de verdade. A faixa de nível vai abrindo com o tempo; se ninguém aparecer em 10 minutos, a busca para.'} Dá para mexer no jogo enquanto procura; se fechar o jogo, você sai da fila.</p>
+    <button class="btn ghost" data-a="mmCancelar">Cancelar</button></div>`;
+  return `<div class="cartao mm"><h3>Procurar partida</h3><p class="mut">Sem a turma online? O jogo acha alguém de nível parecido que também está procurando. A partida começa 2 minutos depois, para dar tempo de acertar o time.</p>
+    <div class="row"><label for="mmTime" class="mut">Franquia</label><select id="mmTime">${o.times.map(t=>`<option value="${esc(t.id)}">${esc(t.nome)} · ${t.elo||1000} pts</option>`).join('')}</select></div>
+    <div class="mmbtns"><button class="btn" data-a="mmProcurar" data-v="amistosa"><b>Partida amistosa</b><small>não mexe no ranking · bot se ninguém aparecer</small></button><button class="btn" data-a="mmProcurar" data-v="ranqueada"><b>Partida ranqueada</b><small>vale pontos no ranking · só gente de verdade</small></button></div></div>`;
+}
+function filaParar(){ clearInterval(car.filaPoll); clearInterval(car.filaRel); car.filaPoll=car.filaRel=null; car.fila=null }
+function filaAchou(r){ filaParar(); SOM.toc('vendido'); abrirPartida(r.partida) }
+function filaAcompanhar(){
+  clearInterval(car.filaPoll); clearInterval(car.filaRel);
+  car.filaPoll=setInterval(async()=>{ if(!car.fila) return filaParar();
+    try{ const r=await capi('statusFila',{}); if(!car.fila) return;
+      if(r.partida) filaAchou(r);
+      else if(!r.procurando){ filaParar(); car.msg=r.expirou?'Ninguém do seu nível apareceu em 10 minutos. Tente de novo ou jogue uma amistosa.':'A busca parou.'; render() }
+      else if(r.naFila!==car.fila.naFila){ car.fila.naFila=r.naFila; if(!car.partidaId) render() } }catch(e){} },3000);
+  car.filaRel=setInterval(()=>{ const el=document.getElementById('filaT'); if(el&&car.fila) el.textContent=mmss(Date.now()-car.fila.desde) },1000);
+}
+async function jogarRapido(){
+  if(!pegaNome()) return;
+  let L=[]; try{ L=await DB.publicas() }catch(e){}
+  const livre=L.filter(r=>(+r.ocupadas||0)<(+r.vagas||0)).sort((a,b)=>(+b.ocupadas||0)-(+a.ocupadas||0))[0];
+  const criar=()=>criarSala({liga:'atual',formato:'mm',porTec:7,ovr:true,publica:true,treino:false,elenco:5,dur:'normal'});
+  if(!livre) return criar();
+  await entrarSala(livre.codigo);
+  // sala sem dono respondendo: desiste e abre uma nova
+  setTimeout(()=>{ if(view==='sala'&&S&&S.codigo===livre.codigo&&!espectador&&!S.tecs.some(t=>t.id===ME.id)){ sairSala(); criar() } },7000);
+}
 function telaOnline(){
   const o=car.on; if(!o) return '<section class="band"><p class="mut">Carregando…</p></section>';
   const meusIds=new Set(o.times.map(t=>t.id)), n=carNow();
@@ -2500,7 +2607,8 @@ function telaOnline(){
   const semTime=!o.times.length;
   return `<section class="band"><div class="cgrid2"><div>
     ${semTime?`<div class="cartao"><h3>Você ainda não tem franquia</h3><p>Para jogar copas e desafios, assuma uma franquia num mundo (aba "Franquias e mundos"). O elenco dela é o que você leva para os jogos online.</p><button class="btn" data-a="carHome" data-v="mundos">Pegar uma franquia</button></div>`:''}
-    <h2>Seus jogos</h2>${prox.length?prox.map(p=>partidaLinha(p,meusIds)).join(''):'<p class="mut">Nenhum jogo marcado. Entre numa copa ou desafie alguém do ranking.</p>'}
+    ${cartaoProcurar(o)}
+    <h2>Seus jogos</h2>${prox.length?prox.map(p=>partidaLinha(p,meusIds)).join(''):'<p class="mut">Nenhum jogo marcado. Procure uma partida, entre numa copa ou desafie alguém do ranking.</p>'}
     <h2>Copas</h2><p class="mut">As copas são criadas pelo sistema: a Expressa de hora em hora (das 10h às 23h), a Relâmpago toda noite às 21h e a Semanal de segunda a quinta. Inscreva sua franquia até o prazo. Bots só completam a chave.</p>
     <div class="copas">${o.copas.filter(c=>c.status!=='cancelada').map(c=>cartaoCopa(c,o)).join('')}</div>
     <h2 id="privadas">Copas privadas</h2><p class="mut">Só para a turma: você marca dia e hora, manda o código e quem tiver entra. Dá para repetir toda semana. Não vale dinheiro, vale título na sala de troféus.</p>
@@ -2627,6 +2735,8 @@ function onlineAcao(a,b){
   if(a==='onConvite'){ const url=(WEB?location.origin+location.pathname:'https://chamonefelipe11-spec.github.io/cesta-de-100/')+'?carreira&convite='+v, txt=`Bora jogar minha copa no Cesta de 100? Código ${v}: ${url}`;
     if(navigator.share){ navigator.share({text:txt}).catch(()=>{}) } else navigator.clipboard?.writeText(txt).then(()=>{ b.textContent='Copiado!' },()=>{}); return true }
   if(a==='onCancelarPriv'){ if(!confirm('Cancelar a copa? Quem se inscreveu sai também.')) return true; carFaz(async()=>{ await capi('cancelarCopaPrivada',{copa:v}); await carOnline() },'Copa cancelada.'); return true }
+  if(a==='mmProcurar'){ const t=document.getElementById('mmTime')?.value; carFaz(async()=>{ const r=await capi('procurar',{time:t,modo:v}); if(r.partida) filaAchou(r); else { car.fila={modo:v,desde:Date.now(),naFila:r.naFila}; filaAcompanhar() } }); return true }
+  if(a==='mmCancelar'){ carFaz(async()=>{ const r=await capi('sairFila',{}); filaParar(); if(r.partida) filaAchou(r) },'Você saiu da fila.'); return true }
   if(a==='onAvisos'){ carFaz(async()=>{ await ativarAvisos() },'Avisos ligados. Mandei um de teste agora.'); return true }
   if(a==='onAvisosOff'){ carFaz(async()=>{ await desligarAvisos() },'Avisos desligados.'); return true }
   if(a==='onSair'){ carFaz(async()=>{ await capi('desinscrever',{copa:v}); await carOnline() },'Você saiu da copa.'); return true }
@@ -3018,6 +3128,7 @@ function acao(b){
   else if(a==='entrar'){ codRasc=$('#cod').value; if(!pegaNome()) return; const c=codRasc; if(c.trim().length<6){ erroHome='O código tem seis caracteres.'; return render() } entrarSala(c) }
   else if(a==='entrarCod'){ if(!pegaNome()) return; entrarSala(v) }
   else if(a==='sair') sairSala();
+  else if(a==='rapido') jogarRapido();
   else if(a==='box'){ boxAberto=!boxAberto; ultKey=''; render() }
   else if(a==='som'){ SOM.mudo=!SOM.mudo; ls.set('cesta_mudo',SOM.mudo?'1':'0'); ultKey=''; render() }
   else if(a==='imgFim') compartilharImagem(b);

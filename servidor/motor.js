@@ -1215,6 +1215,32 @@ function botCopa(c,i){
   const t={id:`bot-${c.id}-${i}`,nome:BOT_NOMES[i%BOT_NOMES.length],tecnico:'Bot',conta_id:null,mundo_id:null,cor1:c1,cor2:c2,elenco:el,el:vazio(),banco:[],tat:{ritmo:'normal',foco:'equil',def:'ind'},auto:true,bot:true};
   melhorEscalacaoLista(t); taticaBot(t); return t;
 }
+// ---------- procurar partida (fila) ----------
+const FILA_VIVO=15000, BOT_APOS=45000, RANQ_MAX=10*MIN;
+function janelaElo(espera){ return Math.min(600,100+Math.floor(espera/1000)*4) }
+function botParecido(t,i){
+  const ovrs=POS.map(x=>t.el&&t.el[x]).filter(id=>id&&id!=='R').map(id=>J(id).ovr), m=ovrs.length?ovrs.reduce((a,b)=>a+b,0)/ovrs.length:72;
+  let pool=TODOS_CARREIRA().filter(id=>Math.abs(J(id).ovr-(m-1))<=5); if(pool.length<12) pool=TODOS_CARREIRA();
+  const [c1,c2]=CORES[i%CORES.length];
+  const b={id:'bot-mm-'+uid().slice(0,10),nome:BOT_NOMES[i%BOT_NOMES.length],tecnico:'Bot',conta_id:null,mundo_id:null,cor1:c1,cor2:c2,elenco:shuffle(pool.slice()).slice(0,9),el:vazio(),banco:[],tat:{ritmo:'normal',foco:'equil',def:'ind'},auto:true,bot:true};
+  melhorEscalacaoLista(b); taticaBot(b); return b;
+}
+async function casarFila(db,eu,agora){
+  const cands=(await db.filaCandidatos(eu.modo,agora-FILA_VIVO)).filter(r=>r.conta_id!==eu.conta_id&&!r.partida_id);
+  const jan=janelaElo(agora-eu.desde); let melhor=null, md=1e9;
+  for(const r of cands){
+    const d=Math.abs((r.elo||ELO0)-(eu.elo||ELO0));
+    if(eu.modo==='ranqueada'&&d>Math.max(jan,janelaElo(agora-r.desde))) continue;
+    if(d<md||(d===md&&r.desde<melhor.desde)){ melhor=r; md=d }
+  }
+  if(!melhor) return null;
+  const p=novaPartida({tipo:eu.modo,fase:eu.modo==='ranqueada'?'Ranqueada':'Amistosa',a:melhor.ref,b:eu.ref,inicio:agora+2*MIN,quarto:180000});
+  if(!await db.filaCasar([eu.conta_id,melhor.conta_id],p.id)) return null;
+  await db.inserirPartidas([p]);
+  await avisar(db,[melhor.conta_id],'Adversário encontrado!',`${eu.ref.nome} (${eu.ref.tecnico}) joga contra você às ${horaBRT(p.inicio)}. Dá 2 minutos para acertar o time.`,'./?carreira');
+  return p;
+}
+const modoJogo=t=>t==='amistosa'||t==='ranqueada';
 function nextPow2(n){ let s=1; while(s<n) s*=2; return s }
 function novaPartida({copa_id=null,rodada=0,fase='',tipo='copa',a,b,inicio,quarto,aceito=true}){
   return {id:uid(),copa_id,rodada,fase,tipo,a,b,inicio,prox:inicio,quarto,qfeitos:0,status:aceito?'agendada':'convite',aceito,ordens:{a:[],b:[]},snap:null,g:null,fim:false,vencedor:null,versao:1,elo:null};
@@ -1246,7 +1272,7 @@ async function avancarPartida(db,p,agora,copa){
   while(!p.fim && agora>=p.prox && guarda++<8){
     const T=p.prox;
     if(!p.snap){
-      const pega=async r=>{ if(r.bot) return copa&&copa.bots[r.time_id]; return await db.timePorId(r.time_id) };
+      const pega=async r=>{ if(r.bot) return (copa&&copa.bots[r.time_id])||(p.bots&&p.bots[r.time_id]); return await db.timePorId(r.time_id) };
       const A=await pega(p.a), B=await pega(p.b);
       if(!A||!B){ p.status='cancelada'; p.fim=true; return true }
       p.snap={a:snapTime(A),b:snapTime(B)};
@@ -1264,7 +1290,7 @@ async function avancarPartida(db,p,agora,copa){
     jogarQuarto(S,g);
     p.qfeitos++; p.prox=p.inicio+p.qfeitos*p.quarto; mudou=true;
     if(g.fim){ p.fim=true; p.status='fim'; p.vencedor=g.pa>g.pb?'a':'b'; p.placar=[g.pa,g.pb]; p.fimEm=T+Math.round(p.quarto*.85);
-      const A=p.a,B=p.b,k=(A.bot||B.bot)?12:(p.tipo==='amistoso'?16:24),dl=deltaElo(A.elo||ELO0,B.elo||ELO0,p.vencedor==='a',k); p.elo={a:A.bot?0:dl,b:B.bot?0:-dl} }
+      const A=p.a,B=p.b,k=p.tipo==='amistosa'?0:(A.bot||B.bot)?12:(p.tipo==='amistoso'?16:24),dl=deltaElo(A.elo||ELO0,B.elo||ELO0,p.vencedor==='a',k); p.elo={a:A.bot?0:dl,b:B.bot?0:-dl} }
     if(g.log.length>420) g.log=g.log.slice(-420);
   }
   return mudou;
@@ -1272,7 +1298,7 @@ async function avancarPartida(db,p,agora,copa){
 function deltaElo(ea,eb,venceuA,k){ const exp=1/(1+Math.pow(10,(eb-ea)/400)); return Math.round(k*((venceuA?1:0)-exp)) }
 async function posJogo(db,p,agora){
   // nota de técnico e prêmio de copa ficam guardados no time (dentro do mundo, com trava)
-  const A=p.a, B=p.b, va=p.vencedor==='a'; if(!p.elo) return;
+  const A=p.a, B=p.b, va=p.vencedor==='a'; if(!p.elo||p.tipo==='amistosa') return;
   for(const [r,dl,ganhou] of [[A,p.elo.a,va],[B,p.elo.b,!va]]){
     if(r.bot||!r.mundo_id) continue;
     try{ await comLock(db,r.mundo_id,(m,times)=>{ const t=times.find(x=>x.id===r.time_id); if(!t) return {salvar:[]};
@@ -1391,7 +1417,7 @@ async function apiOnline(db,acao,d,agora){
       let meu=null;
       if(lado){ if(p.snap) meu=p.snap[lado]; else { const t=await db.timePorId(p[lado].time_id); if(t) meu=snapTime(t) } }
       const ord=lado?(p.ordens[lado]||[]):[], ult=ord[ord.length-1]||null;
-      const {ordens,snap,...pub}=p;
+      const {ordens,snap,bots:_b,...pub}=p;
       return {agora,partida:{...pub,snapRivais:p.snap?{a:{nome:p.snap.a.nome,elenco:p.snap.a.elenco},b:{nome:p.snap.b.nome,elenco:p.snap.b.elenco}}:null},lado,meu,ordem:ult};
     }
     case 'ordem': {
@@ -1465,6 +1491,42 @@ async function apiOnline(db,acao,d,agora){
     case 'pushSair': { if(d.endpoint) await db.apagarPush(String(d.endpoint)); return {ok:true} }
     case 'pushTeste': { const c=await auth(); await avisar(db,[c.id],'Avisos ligados 🏀','É assim que vai chegar o aviso dos seus jogos.','./?carreira'); return {ok:true} }
     case 'tick': { await processarOnline(db,agora); await avisosDeInicio(db,agora); return {ok:true} }
+    case 'procurar': {
+      const c=await auth(), modo=d.modo==='ranqueada'?'ranqueada':'amistosa', t=await meuTimeId(c,d.time);
+      if((t.elenco||[]).length<5) erro('Sua franquia precisa de pelo menos 5 jogadores.');
+      const ativa=(await db.partidasDaConta(c.id)).find(p=>modoJogo(p.tipo)&&!p.fim);
+      if(ativa) return {partida:ativa.id};
+      const antes=await db.filaPegar(c.id);
+      if(antes&&antes.partida_id){ await db.filaApagar(c.id); return {partida:antes.partida_id} }
+      const m=await db.mundo(t.mundo_id);
+      const eu={conta_id:c.id,time_id:t.id,modo,elo:t.elo||ELO0,desde:agora,visto:agora,partida_id:null,ref:refTime(t,m)};
+      await db.filaSalvar(eu);
+      const p=await casarFila(db,eu,agora); if(p){ await db.filaApagar(c.id); return {partida:p.id} }
+      return {procurando:true,desde:agora,modo,naFila:(await db.filaCandidatos(modo,agora-FILA_VIVO)).length};
+    }
+    case 'statusFila': {
+      const c=await auth(), eu=await db.filaPegar(c.id);
+      if(!eu) return {procurando:false};
+      if(eu.partida_id){ await db.filaApagar(c.id); return {partida:eu.partida_id} }
+      await db.filaVisto(c.id,agora);
+      const p=await casarFila(db,eu,agora); if(p){ await db.filaApagar(c.id); return {partida:p.id} }
+      const esp=agora-eu.desde;
+      if(eu.modo==='amistosa'&&esp>=BOT_APOS){
+        const t=await db.timePorId(eu.time_id); if(!t){ await db.filaApagar(c.id); erro('Franquia não encontrada.') }
+        const b=botParecido(t,Math.floor(Math.random()*16));
+        const pb=novaPartida({tipo:'amistosa',fase:'Amistosa',a:eu.ref,b:{time_id:b.id,mundo_id:null,mundo:'',nome:b.nome,tecnico:'Bot',conta_id:null,cor1:b.cor1,cor2:b.cor2,bot:true,elo:ELO0},inicio:agora+MIN,quarto:180000});
+        pb.bots={[b.id]:b};
+        if(await db.filaCasar([c.id],pb.id)){ await db.inserirPartidas([pb]); await db.filaApagar(c.id); return {partida:pb.id,bot:true} }
+        const de=await db.filaPegar(c.id); if(de&&de.partida_id){ await db.filaApagar(c.id); return {partida:de.partida_id} }
+      }
+      if(eu.modo==='ranqueada'&&esp>=RANQ_MAX){ await db.filaApagar(c.id); return {procurando:false,expirou:true} }
+      return {procurando:true,desde:eu.desde,modo:eu.modo,janela:janelaElo(esp),naFila:(await db.filaCandidatos(eu.modo,agora-FILA_VIVO)).length};
+    }
+    case 'sairFila': {
+      const c=await auth(), eu=await db.filaPegar(c.id);
+      if(eu&&eu.partida_id){ await db.filaApagar(c.id); return {partida:eu.partida_id} }
+      await db.filaApagar(c.id); return {ok:true};
+    }
     case 'ranking': {
       const L=await db.rankingTimes(60), ms={};
       for(const t of L) if(!ms[t.mundo_id]){ const m=await db.mundo(t.mundo_id); ms[t.mundo_id]=m?m.nome:'' }
