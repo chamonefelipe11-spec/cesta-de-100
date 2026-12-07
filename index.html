@@ -311,6 +311,7 @@ select option{background:var(--card);color:var(--ink)}
 .pipbody{margin:0;padding:8px;background:var(--bg,#14100c)}.pipbody .minicard{height:calc(100vh - 16px)}
 @media(max-width:560px){#mini{left:12px;right:12px;max-width:none;bottom:calc(12px + env(safe-area-inset-bottom))}}
 body.commini{padding-bottom:92px}
+.tecs .forca{margin-left:6px;font:600 12px Inter;color:var(--ball);background:none;border:1px solid var(--ball);border-radius:99px;padding:2px 8px;cursor:pointer}.tecs .forca:hover{background:var(--ball);color:#fff}
 </style><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#e2621b"><link rel="apple-touch-icon" href="icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
@@ -2548,7 +2549,7 @@ function telaSaguao(){
     ${regrasSala()}
     <h3>Sua franquia</h3><div class="franq">${Object.entries(TIMES).filter(([k])=>!['SEA','NJN','GLG','EUR'].includes(k)).map(([k,[cid,c1,c2]])=>{const o=ocupados[k];
       return `<button class="fr${o?(o.id===ME.id?' meu':' tomado'):''}" ${o&&o.id!==ME.id?'disabled':''} data-a="time" data-v="${k}" style="--c1:${c1};--c2:${c2}" title="${esc(cid)}"><b>${k}</b><small>${o?esc(o.nome):esc(cid)}</small></button>`}).join('')}</div>
-  </div><aside class="resumo"><h3>Técnicos ${S.tecs.length}/${S.cfg.vagas}</h3><ul class="tecs">${S.tecs.map(t=>`<li><i style="background:${corT(t)}"></i><b>${esc(t.nome)}</b>${t.id===ME.id?' <em>você</em>':''}${t.id===S.hostId?' <em>anfitrião</em>':''}${t.bot?' <em>bot</em>':''}<span class="${t.pronto||t.id===S.hostId?'ok':'mut'}">${t.pronto||t.id===S.hostId?'pronto':'aguardando'}</span>${host&&t.id!==ME.id?`<button class="x" data-a="rm" data-id="${esc(t.id)}" aria-label="Remover">×</button>`:''}</li>`).join('')}</ul>
+  </div><aside class="resumo"><h3>Técnicos ${S.tecs.length}/${S.cfg.vagas}</h3><ul class="tecs">${S.tecs.map(t=>`<li><i style="background:${corT(t)}"></i><b>${esc(t.nome)}</b>${t.id===ME.id?' <em>você</em>':''}${t.id===S.hostId?' <em>anfitrião</em>':''}${t.bot?' <em>bot</em>':''}<span class="${t.pronto||t.id===S.hostId?'ok':'mut'}">${t.pronto||t.id===S.hostId?'pronto':'aguardando'}</span>${host&&!t.bot&&t.id!==ME.id&&!t.pronto&&t.id!==S.hostId?`<button class="forca" data-a="forcarPronto" data-id="${esc(t.id)}" title="Marcar como pronto (técnico ausente)">dar pronto</button>`:''}${host&&t.id!==ME.id?`<button class="x" data-a="rm" data-id="${esc(t.id)}" aria-label="Remover">×</button>`:''}</li>`).join('')}</ul>
     <p class="mut">Cabem até ${S.cfg.vagas} técnicos. Joga só quem estiver na sala; bot só entra se o dono adicionar.</p>
     ${host&&S.tecs.length<S.cfg.vagas?'<button class="btn ghost" data-a="bot">+ Adicionar bot agora</button>':''}
     ${host?`<button class="btn big" data-a="comecar" ${!todosProntos||S.tecs.length<2?'disabled':''}>Começar leilão</button><p class="mut">${S.tecs.length<2?'Precisa de pelo menos 2 times. Chame alguém ou adicione um bot.':!todosProntos?'Falta gente confirmar.':'Tudo certo.'}</p>`
@@ -2630,7 +2631,7 @@ function telaMercado(){
     <h3>Suas propostas</h3>${env.length?`<ul class="props">${env.map(p=>`<li>Para <b>${esc(nomeT(p.para))}</b>: ${descr(p)}${p.st==='aberta'?`<div class="row"><em>aguardando</em><button class="btn ghost sm" data-a="cancelar" data-v="${p.id}">Cancelar</button></div>`:`<em>${ST[p.st]}${p.msg?' · '+esc(p.msg):''}</em>`}</li>`).join('')}</ul>`:'<p class="mut">Nenhuma enviada.</p>'}
     ${M.props.filter(p=>p.st==='aceita').length?`<h3>Trocas fechadas</h3><ul class="props">${M.props.filter(p=>p.st==='aceita').map(p=>`<li>${descr(p)} <em>com ${esc(nomeT(p.para))}</em></li>`).join('')}</ul>`:''}
     ${m?`<button class="btn big" data-a="mercadoOk">${m.ok?'Voltar a negociar':'Terminei, ir para a escalação'}</button>`:''}
-    <ul class="tecs">${S.tecs.map(t=>`<li><i style="background:${corT(t)}"></i><b>${esc(t.nome)}</b><span class="${t.ok?'ok':'mut'}">${t.ok?'pronto':'negociando'}</span></li>`).join('')}</ul>
+    <ul class="tecs">${S.tecs.map(t=>`<li><i style="background:${corT(t)}"></i><b>${esc(t.nome)}</b><span class="${t.ok?'ok':'mut'}">${t.ok?'pronto':'negociando'}</span>${host&&!t.bot&&t.id!==ME.id&&!t.ok?`<button class="forca" data-a="forcarPronto" data-id="${esc(t.id)}" title="Marcar como pronto (técnico ausente)">dar pronto</button>`:''}</li>`).join('')}</ul>
     ${host?'<button class="btn ghost" data-a="fecharMercado">Fechar o mercado agora</button>':''}</aside></div></section>`;
 }
 function raioX(lin,tat,titulo='Raio-X do quinteto'){
@@ -2652,7 +2653,7 @@ function telaEscalacao(){
   ${m?`<div class="egrid"><div>${quadra(m.el,{clic:true,grande:true})}${bancoHTML(m.banco,m.bmax,{clic:true})}<p class="mut">Toque em dois jogadores para trocar (vale entre quadra e banco). Seta para baixo: fora da posição de origem, rende menos.</p></div>
   <aside class="resumo"><h3>Nota do quinteto: ${S.cfg.ovr?notaTime(m):'?'}</h3>${S.cfg.ovr?painelTime(m.el):''}${raioX(m.el,m.tat)}<h3>Tática</h3>${taticas(m)}${autoBtn(m)}
   <button class="btn big" data-a="confirmar" ${m.ok?'disabled':''}>${m.ok?'Confirmado':'Confirmar escalação'}</button>
-  <ul class="tecs">${S.tecs.map(t=>`<li><i style="background:${corT(t)}"></i><b>${esc(t.nome)}</b><span class="${t.ok?'ok':'mut'}">${t.ok?'pronto':'escalando'}</span></li>`).join('')}</ul></aside></div>`:'<p class="mut">Os técnicos estão escalando.</p>'}</section>`;
+  <ul class="tecs">${S.tecs.map(t=>`<li><i style="background:${corT(t)}"></i><b>${esc(t.nome)}</b><span class="${t.ok?'ok':'mut'}">${t.ok?'pronto':'escalando'}</span>${host&&!t.bot&&t.id!==ME.id&&!t.ok?`<button class="forca" data-a="forcarPronto" data-id="${esc(t.id)}" title="Marcar como pronto (técnico ausente)">dar pronto</button>`:''}</li>`).join('')}</ul></aside></div>`:'<p class="mut">Os técnicos estão escalando.</p>'}</section>`;
 }
 function placar(g,grande){
   const A=tec(S,g.a),B=tec(S,g.b), n=now(), inter=!g.fim&&n<g.pausa;
@@ -2682,7 +2683,7 @@ function telaEntre(){
       : m?`<div class="cartao"><h3>${C.fase==='mm'&&!meuProx?'Seu time foi eliminado':'Seu time folga nesta rodada'}</h3>${quadra(m.el,{clic:true})}${bancoHTML(m.banco,m.bmax,{clic:true})}</div>`:''}
     ${m?`<div class="cartao"><h3>Tática para o próximo jogo</h3>${taticas(m)}${raioX(m.el,m.tat)}${autoBtn(m)}</div>`:''}
   </div><aside class="resumo">${m&&meuProx?`<button class="btn big" data-a="prontoRodada">${m.ok?'Esperando os outros…':'Pronto para o próximo jogo'}</button>`:m?`<p class="mut">${C.fase==='mm'?'Você está fora. A rodada começa sem esperar por você; dá para assistir.':'Você folga nesta rodada.'}</p>`:''}
-    <ul class="tecs">${S.tecs.map(t=>{ const vivo=prox.some(([a,b])=>a===t.id||b===t.id); return `<li><i style="background:${corT(t)}"></i><b>${esc(t.nome)}</b><span class="${vivo&&t.ok?'ok':'mut'}">${!vivo?(C.fase==='mm'?'eliminado':'folga'):t.ok?'pronto':'mexendo no time'}</span></li>` }).join('')}</ul>
+    <ul class="tecs">${S.tecs.map(t=>{ const vivo=prox.some(([a,b])=>a===t.id||b===t.id); return `<li><i style="background:${corT(t)}"></i><b>${esc(t.nome)}</b><span class="${vivo&&t.ok?'ok':'mut'}">${!vivo?(C.fase==='mm'?'eliminado':'folga'):t.ok?'pronto':'mexendo no time'}</span>${host&&!t.bot&&t.id!==ME.id&&vivo&&!t.ok?`<button class="forca" data-a="forcarPronto" data-id="${esc(t.id)}" title="Marcar como pronto (técnico ausente)">dar pronto</button>`:''}</li>` }).join('')}</ul>
     ${C.fase==='pc'||S.cfg.formato!=='mm'?`<h3>Classificação</h3>${tabela()}`:''}
     ${C.fase==='mm'?`<h3>Confrontos</h3><ul class="chave">${prox.map(([a,b])=>`<li>${esc(nomeT(a))} × ${esc(nomeT(b))}</li>`).join('')}</ul>`:''}
     <h3>Cestinhas</h3>${cestinhas()}</aside></div></section>`;
@@ -3841,6 +3842,7 @@ function acao(b){
   else if(a==='admApagar'){ if(!confirm('Apagar a foto deste jogador?')) return; fotoApi('fotoApagar',{chave:adm.chave,id:v}).then(()=>{ delete FOTOS[v]; render() },e=>{ adm.msg=e.message; render() }) }
   else if(a==='time') act({tipo:'time',time:v});
   else if(a==='pronto') act({tipo:'pronto'});
+  else if(a==='forcarPronto'){ const id=b.dataset.id; hostAcao(S=>{ const t=tec(S,id); if(!t) return; if(S.fase==='saguao') t.pronto=true; else { if(S.fase==='escalacao'&&POS.some(s=>!t.el[s])) melhorEscalacao(t); t.ok=true } S.aviso={txt:`O anfitrião deu pronto por ${t.nome}.`,ate:Date.now()+hOff+4000} }) }
   else if(a==='bot') hostAcao(addBot);
   else if(a==='rm') hostAcao(S=>{S.tecs=S.tecs.filter(t=>t.id!==b.dataset.id)});
   else if(a==='comecar') hostAcao(S=>{ if(S.tecs.length<2) return; const cab=Math.floor(LIGAS[S.liga].jog.length*.92/S.tecs.length); S.cfg.porTec=Math.max(Math.min(S.cfg.elenco||5,cab),Math.min(S.cfg.porTec,cab)); iniciarLeilao(S,Date.now()) });
