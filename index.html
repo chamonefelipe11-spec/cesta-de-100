@@ -87,7 +87,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:14px 0 0}dt{c
 .preco span,.vendido span{display:block;color:var(--mut);font-size:14px}.preco b{font-size:56px;line-height:1}
 .vendido{background:var(--board);color:#f5e9d6;border-radius:12px;padding:12px;animation:pop .35s ease}.vendido b{font-size:22px;display:block}.vendido em{font-family:Anton;font-style:normal;font-size:40px;color:var(--led)}.vendido.none b{color:#b39c82}
 @keyframes pop{from{transform:scale(.9);opacity:0}}
-.botoes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}.botoes .lance:nth-child(4){grid-column:span 2}.lance{font-size:18px}
+.botoes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}.botoes .lance:nth-child(5){grid-column:span 2}.barinfo{display:none}.lance{font-size:18px}
 .outros{display:grid;gap:10px}.ot{background:var(--card);border:2px solid var(--line);border-radius:12px;padding:10px 12px}.ot.lider{border-color:var(--ball);box-shadow:0 0 0 3px #e2621b33}.ot.passou{opacity:.55}
 .ot ul{list-style:none;margin:6px 0 0;padding:0;font-size:13px}.ot li{display:flex;gap:8px;padding:1px 0}.ot li span{color:var(--mut);width:24px;flex:none;font-weight:600}.ot li small{color:var(--mut);margin-left:auto}.ot li em{color:var(--mut)}
 /* escalação / camp */
@@ -312,6 +312,30 @@ select option{background:var(--card);color:var(--ink)}
 @media(max-width:560px){#mini{left:12px;right:12px;max-width:none;bottom:calc(12px + env(safe-area-inset-bottom))}}
 body.commini{padding-bottom:92px}
 .tecs .forca{margin-left:6px;font:600 12px Inter;color:var(--ball);background:none;border:1px solid var(--ball);border-radius:99px;padding:2px 8px;cursor:pointer}.tecs .forca:hover{background:var(--ball);color:#fff}
+
+/* celular: menos confusão */
+.etapa1{display:none}
+@media(max-width:760px){
+  .hero .nota{display:none}
+  .hero .lead{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:15px}
+  .hero h1{font-size:34px}
+  .salatop{gap:6px 10px;padding-block:8px}
+  .salatop>div:first-child{flex:1;min-width:0;font-size:14px}
+  .salatop .code{font-size:17px}
+  .salatop .etapas{display:none}
+  .salatop .etapa1{display:block;order:3;flex-basis:100%;font-size:13px;color:var(--mut)}
+  .salatop .etapa1 b{color:var(--ball)}
+  .salatop .topbtns .btn{padding:6px 10px}
+  .sotxt{display:none}
+  .saguao .acaobar{position:fixed;left:0;right:0;bottom:0;z-index:40;margin:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--bg,#f4e7cf);border-top:1px solid var(--line);box-shadow:0 -8px 20px #0002}
+  .saguao .acaobar .btn{width:100%}.saguao .acaobar p{margin:6px 0 0;text-align:center}
+  .saguao{display:flex;flex-direction:column}
+  .lances-bar .barinfo{display:block}
+  .lances-bar{position:fixed;left:0;right:0;bottom:0;z-index:40;margin:0!important;padding:8px 10px calc(8px + env(safe-area-inset-bottom))!important;background:var(--bg,#f4e7cf);border-top:1px solid var(--line);box-shadow:0 -8px 20px #0002;display:grid!important;grid-template-columns:repeat(5,1fr);gap:6px}
+  .lances-bar .btn{padding:10px 4px;min-height:52px;font-size:16px}.lances-bar kbd{display:none}.lances-bar .lance:nth-child(5){grid-column:auto}.lances-bar .barinfo{grid-column:1/-1;text-align:center;font-size:14px}.lances-bar .barinfo b{color:var(--ball)}
+  body.combarra{padding-bottom:110px}
+  body.combarra #chatdock{bottom:calc(100px + env(safe-area-inset-bottom))}
+}
 </style><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#e2621b"><link rel="apple-touch-icon" href="icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
@@ -2416,7 +2440,7 @@ const barra=(r,v)=>`<div class="bar"><span>${r}</span><i style="width:${Math.max
 function attrs(p){ if(S&&!(S.cfg.ovr||S.fase==='fim')) return '<p class="mut">Notas escondidas até o fim do campeonato.</p>';
   return `<div class="attrs">${barra('Ataque',p.at)}${barra('Defesa',p.df)}${barra('Três',p.tr)}${barra('Rebote',p.rb)}${barra('Passe',p.ps)}${barra('Velocidade',p.vel)}${barra('Decisão',p.clu)}</div>` }
 
-function render(){ render0(); animAposRender(); somSala(); chatUI(); abaVisivel(); miniUI() }
+function render(){ render0(); animAposRender(); somSala(); chatUI(); abaVisivel(); miniUI(); document.body.classList.toggle('combarra',!!document.querySelector('.acaobar')) }
 // ===== jogo minimizado: placar num canto enquanto a pessoa usa o resto do app =====
 let mini=null; // 'sala' ou {on:id}
 const naSala=()=>view==='sala'||mini==='sala';
@@ -2491,14 +2515,14 @@ function telaHome(){
     </div>
     <div class="nota" aria-hidden="true">${notaSVG()}</div>
   </section>
-  <section class="band passos"><div><b>Dê o lance</b><p>Se ninguém der lance em 5 segundos, o jogador passa. Cada lance garante 3 segundos para alguém cobrir. Quem ficar com vaga disputa as sobras no leilão-relâmpago, de 3 em 3 segundos.</p></div><div><b>Negocie e escale</b><p>Troque jogadores e dinheiro com os outros técnicos. Fora de posição, o jogador rende menos.</p></div><div><b>Dispute o título</b><p>Ritmo, ataque, defesa e substituições mudam durante o jogo. Jogador cansado rende menos.</p></div></section>
   <section class="band ligas">${Object.entries(LIGAS).map(([k,L])=>`<article class="liga ${k}">
       <h2>${L.nome}</h2><p>${L.desc}</p>
       <div class="rostos">${L.jog.slice(0,6).map(p=>avatar(p,40)).join('')}</div>
       <div class="row"><button class="btn" data-a="criar" data-liga="${k}">Criar sala</button><button class="btn ghost" data-a="treino" data-liga="${k}">Treinar contra bots</button></div>
     </article>`).join('')}</section>
   <section class="band"><div class="rapido"><div><h2>Salas abertas agora</h2><p class="mut">Sem turma? O jogo te coloca na sala pública mais cheia. Se não tiver nenhuma, abre uma para quem chegar depois.</p></div><button class="btn big" data-a="rapido">🎲 Jogar com desconhecidos</button></div><div id="publicas" class="publicas"><p class="mut">Procurando salas…</p></div></section>
-  <section class="band carreira-cta"><div><h2>Modo carreira</h2><p>Assuma uma franquia na G League e suba até a NBA. Cada liga tem três divisões com acesso e rebaixamento, as rodadas rodam sozinhas no servidor e você mexe no elenco, na tática e no mercado quando quiser. Jogue com os amigos na mesma liga ou em várias ao mesmo tempo.</p></div><button class="btn big" data-a="carreira">Abrir modo carreira</button></section>`;
+  <section class="band carreira-cta"><div><h2>Modo carreira</h2><p>Assuma uma franquia na G League e suba até a NBA. Cada liga tem três divisões com acesso e rebaixamento, as rodadas rodam sozinhas no servidor e você mexe no elenco, na tática e no mercado quando quiser. Jogue com os amigos na mesma liga ou em várias ao mesmo tempo.</p></div><button class="btn big" data-a="carreira">Abrir modo carreira</button></section>
+  <section class="band passos"><div><b>Dê o lance</b><p>Se ninguém der lance em 5 segundos, o jogador passa. Cada lance garante 3 segundos para alguém cobrir. Quem ficar com vaga disputa as sobras no leilão-relâmpago, de 3 em 3 segundos.</p></div><div><b>Negocie e escale</b><p>Troque jogadores e dinheiro com os outros técnicos. Fora de posição, o jogador rende menos.</p></div><div><b>Dispute o título</b><p>Ritmo, ataque, defesa e substituições mudam durante o jogo. Jogador cansado rende menos.</p></div></section>`;
 }
 function notaSVG(){
   return `<svg viewBox="0 0 420 220"><defs><linearGradient id="ng" x1="0" x2="1"><stop offset="0" stop-color="#2f5d3a"/><stop offset="1" stop-color="#1f4029"/></linearGradient><radialGradient id="bg2" cx=".35" cy=".35"><stop offset="0" stop-color="#ff9a4d"/><stop offset="1" stop-color="#c9480f"/></radialGradient></defs>
@@ -2508,6 +2532,7 @@ function notaSVG(){
   <circle cx="210" cy="104" r="58" fill="#e9f3df" opacity=".18"/></g>
   <g><circle cx="214" cy="100" r="54" fill="url(#bg2)"/><g fill="none" stroke="#3a1606" stroke-width="3"><path d="M160 100 H268"/><path d="M214 46 V154"/><path d="M176 62 Q204 100 176 138"/><path d="M252 62 Q224 100 252 138"/></g><ellipse cx="196" cy="78" rx="16" ry="9" fill="#fff" opacity=".25"/></g></svg>`;
 }
+let regrasAbertas=false; document.addEventListener('toggle',e=>{ if(e.target.matches&&e.target.matches('details[data-regras]')) regrasAbertas=e.target.open },true);
 const VAGAS=16, MIN_TIMES=8; const LIM={vagas:[2,12],bots:[1,11]}; const limPor=c=>c.elenco>5?[11,18]:[5,12];
 function telaCriar(){
   const c=criarCfg, seg=(k,ops)=>`<div class="seg">${ops.map(([v,t,d])=>`<button class="${c[k]===v?'on':''}" data-a="cfg" data-k="${k}" data-v="${v}"><b>${t}</b>${d?`<small>${d}</small>`:''}</button>`).join('')}</div>`;
@@ -2532,11 +2557,11 @@ function telaCriar(){
 function abas(){
   const ord=['saguao','leilao','mercado','escalacao','campeonato'], nomes={saguao:'Saguão',leilao:'Leilão',mercado:'Mercado',escalacao:'Escalação',campeonato:'Campeonato'};
   const at=S.fase==='fim'?5:S.fase==='flash'?1:ord.indexOf(S.fase);
-  return `<nav class="abas">${ord.map((f,i)=>`<span class="${i===at?'on':i<at?'ok':''}">${nomes[f]}</span>`).join('')}</nav>`;
+  return `<nav class="abas etapas" aria-label="Etapas da sala">${ord.map((f,i)=>`<span class="${i===at?'on':i<at?'ok':''}" ${i===at?'aria-current="step"':''}>${nomes[f]}</span>`).join('')}</nav><span class="etapa1">Etapa ${Math.min(at+1,5)} de 5 · <b>${S.fase==='fim'?'Fim':S.fase==='flash'?'Leilão-relâmpago':nomes[ord[at]]}</b></span>`;
 }
 function telaSala(){
   const caiu=!host && Date.now()-ultimoEstado>8000;
-  const top=`<div class="salatop band"><div><span class="mut">Sala</span> <b class="code">${S.cfg.treino?'Treino':esc(S.codigo)}</b> · ${LIGAS[S.liga].nome}${espectador?' <span class="tag">assistindo</span>':''}</div>${abas()}<span class="topbtns"><button class="btn ghost sm" data-a="miniSala" title="Continua rodando num cantinho enquanto você usa o resto do jogo">▁ Minimizar</button><button class="btn ghost sm" data-a="som" aria-label="Som">${SOM.mudo?'🔇':'🔊'}</button><button class="btn ghost sm" data-a="sair">Sair</button></span></div>${caiu?'<p class="aviso">O dono da sala parou de responder. Se não voltar em alguns segundos, o próximo técnico assume.</p>':''}${S.aviso&&now()<S.aviso.ate?`<p class="aviso ok">${esc(S.aviso.txt)}</p>`:''}`;
+  const top=`<div class="salatop band"><div><span class="mut">Sala</span> <b class="code">${S.cfg.treino?'Treino':esc(S.codigo)}</b> · ${LIGAS[S.liga].nome}${espectador?' <span class="tag">assistindo</span>':''}</div>${abas()}<span class="topbtns"><button class="btn ghost sm" data-a="miniSala" title="Continua rodando num cantinho enquanto você usa o resto do jogo" aria-label="Minimizar">▁<span class="sotxt"> Minimizar</span></button><button class="btn ghost sm" data-a="som" aria-label="Som">${SOM.mudo?'🔇':'🔊'}</button><button class="btn ghost sm" data-a="sair">Sair</button></span></div>${caiu?'<p class="aviso">O dono da sala parou de responder. Se não voltar em alguns segundos, o próximo técnico assume.</p>':''}${S.aviso&&now()<S.aviso.ate?`<p class="aviso ok">${esc(S.aviso.txt)}</p>`:''}`;
   const f={saguao:telaSaguao,leilao:telaLeilao,flash:telaLeilao,mercado:telaMercado,escalacao:telaEscalacao,campeonato:telaCamp,fim:telaFim}[S.fase];
   return top+f();
 }
@@ -2552,8 +2577,8 @@ function telaSaguao(){
   </div><aside class="resumo"><h3>Técnicos ${S.tecs.length}/${S.cfg.vagas}</h3><ul class="tecs">${S.tecs.map(t=>`<li><i style="background:${corT(t)}"></i><b>${esc(t.nome)}</b>${t.id===ME.id?' <em>você</em>':''}${t.id===S.hostId?' <em>anfitrião</em>':''}${t.bot?' <em>bot</em>':''}<span class="${t.pronto||t.id===S.hostId?'ok':'mut'}">${t.pronto||t.id===S.hostId?'pronto':'aguardando'}</span>${host&&!t.bot&&t.id!==ME.id&&!t.pronto&&t.id!==S.hostId?`<button class="forca" data-a="forcarPronto" data-id="${esc(t.id)}" title="Marcar como pronto (técnico ausente)">dar pronto</button>`:''}${host&&t.id!==ME.id?`<button class="x" data-a="rm" data-id="${esc(t.id)}" aria-label="Remover">×</button>`:''}</li>`).join('')}</ul>
     <p class="mut">Cabem até ${S.cfg.vagas} técnicos. Joga só quem estiver na sala; bot só entra se o dono adicionar.</p>
     ${host&&S.tecs.length<S.cfg.vagas?'<button class="btn ghost" data-a="bot">+ Adicionar bot agora</button>':''}
-    ${host?`<button class="btn big" data-a="comecar" ${!todosProntos||S.tecs.length<2?'disabled':''}>Começar leilão</button><p class="mut">${S.tecs.length<2?'Precisa de pelo menos 2 times. Chame alguém ou adicione um bot.':!todosProntos?'Falta gente confirmar.':'Tudo certo.'}</p>`
-      : m?`<button class="btn big" data-a="pronto">${m.pronto?'Não estou pronto':'Estou pronto'}</button>`:'<p class="mut">A sala está cheia ou já começou. Você está assistindo.</p>'}
+    <div class="acaobar">${host?`<button class="btn big" data-a="comecar" ${!todosProntos||S.tecs.length<2?'disabled':''}>Começar leilão</button><p class="mut">${S.tecs.length<2?'Precisa de pelo menos 2 times. Chame alguém ou adicione um bot.':!todosProntos?`Falta gente confirmar (${S.tecs.filter(t=>!(t.pronto||t.id===S.hostId)).length}).`:`Tudo certo: ${S.tecs.length} times.`}</p>`
+      : m?`<button class="btn big" data-a="pronto">${m.pronto?'Não estou pronto':'Estou pronto'}</button><p class="mut">${m.time?'Franquia escolhida.':'Escolha sua franquia acima.'}</p>`:'<p class="mut">A sala está cheia ou já começou. Você está assistindo.</p>'}</div>
   </aside></section>`;
 }
 function regrasSala(){
@@ -2564,7 +2589,7 @@ function regrasSala(){
   const resumo=`<p class="mut">${n} times · leilão de ${lotes} jogadores (uns ${Math.ceil(lotes*5/60)} min) · campeonato de uns ${minCamp} min.${por<c.porTec?` Com esse tanto de gente, o leilão cai para ${por} por técnico.`:''}</p>${falta?`<p class="aviso">Não tem jogador para ${n} elencos de ${c.elenco} nessa lista. Troque para Lendas + NBA hoje ou elenco de 5, senão vai sobrar vaga preenchida por reserva.</p>`:''}`;
   if(!host) return `<h3>Regras da sala</h3><dl class="regras"><dt>Jogadores</dt><dd>${LIGAS[S.liga].nome}</dd><dt>Elenco</dt><dd>${c.elenco||5} jogadores</dd><dt>Formato</dt><dd>${FORMATO[c.formato]}${c.formato!=='pc'?(c.serie!==false?' · final melhor de 3':' · final em jogo único'):''}</dd><dt>Partidas</dt><dd>${DURN[c.dur]||DURN.normal}</dd><dt>Notas</dt><dd>${c.ovr?'À mostra':'Escondidas'}</dd></dl>${resumo}`;
   const seg=(k,ops,atual)=>`<div class="seg">${ops.map(([v,t,d])=>`<button class="${(atual??c[k])===v?'on':''}" data-a="scfg" data-k="${k}" data-v="${v}"><b>${t}</b>${d?`<small>${d}</small>`:''}</button>`).join('')}</div>`;
-  return `<details class="regras" open><summary><h3>Regras da sala</h3><span class="mut">só você muda; todo mundo vê na hora</span></summary>
+  return `<details class="regras" ${matchMedia("(min-width:761px)").matches||regrasAbertas?"open":""} data-regras><summary><h3>Regras da sala</h3><span class="mut">toque para mudar · todo mundo vê na hora</span></summary>
     <h4>Jogadores</h4>${seg('liga',Object.entries(LIGAS).map(([k,L])=>[k,L.nome,L.jog.length+' jogadores']),S.liga)}
     <h4>Tamanho do elenco</h4>${seg('elenco',[[5,'5 jogadores','só o quinteto'],[11,'11 jogadores','com banco e cansaço']])}
     <h4>Formato</h4>${seg('formato',[['mm','Playoffs','perdeu, está fora'],['pcmm','Temporada + playoffs','os melhores decidem'],['pc','Temporada regular','todos contra todos']])}
@@ -2589,7 +2614,7 @@ function telaLeilao(){
   else estado = `<div class="preco"><span>${L.lider?'Lance de '+esc(nomeT(L.lider)):'Lance inicial'}</span><b>$${L.lider?L.preco:min}</b></div>`;
   const num=Math.min(L.i+(pausa?0:1),L.lotes.length);
   return `<section class="band leilao">
-  <div class="lhead"><div><h2>${F?'Leilão-relâmpago · ':''}Jogador ${num} de ${L.lotes.length}</h2>${F?'<p class="mut">Só entra quem ainda tem vaga. Lance começa em $0 e o relógio é de 6 s.</p>':''}</div></div>
+  <div class="lhead"><div><h2>${F?'Leilão-relâmpago · ':''}Jogador ${num} de ${L.lotes.length}</h2>${F?'<p class="mut">Só entra quem ainda tem vaga. Lance começa em $0 e o relógio é de 3 s.</p>':''}</div></div>
   <div class="lgrid">
     <div class="meu">${m?`<div class="th"><b>${esc(m.nome)}</b><span class="din">$${m.$}</span></div><p class="mut">${livres(m)?`$${m.$} para ${livres(m)} vaga${livres(m)===1?'':'s'} · pode apostar tudo`:'Elenco completo'}</p>${quadra(m.el)}${bancoHTML(m.banco,m.bmax)}`:'<p class="mut">Você está assistindo.</p>'}</div>
     <div class="lote ${pausa?'pausa':''}">
@@ -2598,7 +2623,7 @@ function telaLeilao(){
       <h2 class="jn">${esc(p.nome)}</h2><p class="mut">${esc(TIMES[p.time]?.[0]||'')} · ${altTxt(p.alt)} · ${ARQ_NOME[p.arq]}</p>
       <div class="pos">${p.pos.map(s=>`<span>${POSN[s]}</span>`).join('')}</div>
       ${attrs(p)}${estado}
-      ${m?`<div class="botoes">${bt(1,'+1','1')}${bt(5,'+5','2')}${bt(10,'+10','3')}${bt('T','Tudo','T')}<button class="btn ghost lance" data-a="passar" ${pode?'':'disabled'}>${L.passou.includes(ME.id)?'Passou':'Passar'}<kbd>P</kbd></button></div>`:''}
+      ${m?`<div class="botoes acaobar lances-bar"><div class="barinfo">${pausa&&L.ult?(L.ult.tec?`${F?"Ficou com":"Vendido para"} <b>${esc(nomeT(L.ult.tec))}</b> por $${L.ult.preco}`:"Ninguém quis"):`${L.lider?`<b>$${L.preco}</b> de ${esc(nomeT(L.lider))}`:`Lance inicial <b>$${min}</b>`} · você tem $${m.$}`}</div>${bt(1,'+1','1')}${bt(5,'+5','2')}${bt(10,'+10','3')}${bt('T','Tudo','T')}<button class="btn ghost lance" data-a="passar" ${pode?'':'disabled'}>${L.passou.includes(ME.id)?'Passou':'Passar'}<kbd>P</kbd></button></div>`:''}
     </div>
     <div class="outros">${S.tecs.filter(t=>t.id!==ME.id).map(t=>`<div class="ot${L.lider===t.id&&!pausa?' lider':''}${L.passou.includes(t.id)&&!pausa?' passou':''}"><div class="th"><i style="background:${corT(t)}"></i><b>${esc(t.nome)}</b><span class="din">$${t.$}</span></div>${miniElenco(t)}</div>`).join('')}</div>
   </div></section>`;
