@@ -611,7 +611,8 @@ let EVO={}, JC={};
 function setEvo(e){ EVO=e||{}; JC={} }
 function ajustarJ(p,d){ const c=v=>Math.max(30,Math.min(99,v+d)); return {...p,ovr:c(p.ovr),at:c(p.at),df:c(p.df),tr:c(p.tr),rb:c(p.rb),ps:c(p.ps),clu:c(p.clu)} }
 function J(id){ if(id==='R') return RESERVA; const d=EVO[id]; if(!JOG[id]) return RESERVA; if(!d) return JOG[id]; return JC[id]||(JC[id]=ajustarJ(JOG[id],d)) }
-const LOTE_MS=10000, EXTRA_MS=3000, PAUSA_LOTE=1900, FLASH_MS=6000, FLASH_EXTRA=2000, MERCADO_MS=90000;
+// sem lance em LOTE_MS o jogador passa; cada lance garante pelo menos EXTRA_MS para alguém cobrir
+const LOTE_MS=5000, EXTRA_MS=3000, PAUSA_LOTE=1200, FLASH_MS=3000, FLASH_EXTRA=1500, PAUSA_FLASH=700, MERCADO_MS=90000;
 const DUR = {rapida:60, normal:150, longa:240};          // segundos reais por jogo (sem intervalos)
 const INTERVALO = {rapida:2500, normal:6000, longa:9000}; // pausa entre quartos (ms)
 const BOTS = ['Popovich','Kerr','Spoelstra','Mazzulla','Daigneault','Riley','Jackson','Auerbach','Carlisle','Malone','Rivers','Nurse'];
@@ -719,7 +720,7 @@ function fecharLote(S,now){
   const L=S.leilao, pid=L.lotes[L.i];
   if(L.lider){ const t=tec(S,L.lider); t.$-=L.preco; encaixar(t,pid); S.vendidos.push(pid); (S.compras=S.compras||[]).push({pid,tec:L.lider,preco:L.preco}) } else if(!L.flash) S.naoVendidos.push(pid);
   L.ult={pid,tec:L.lider,preco:L.lider?L.preco:0}; L.hist.push(L.ult);
-  L.i++; L.pausa=now+PAUSA_LOTE;
+  L.i++; L.pausa=now+(L.flash?PAUSA_FLASH:PAUSA_LOTE);
   if(L.i>=L.lotes.length || S.tecs.every(t=>livres(t)===0)){ L.acabou=true; L.fim=L.pausa; return }
   L.preco=0; L.lider=null; L.passou=[]; L.fim=L.pausa+(L.flash?FLASH_MS:LOTE_MS);
 }
@@ -2489,7 +2490,7 @@ function telaHome(){
     </div>
     <div class="nota" aria-hidden="true">${notaSVG()}</div>
   </section>
-  <section class="band passos"><div><b>Dê o lance</b><p>Dez segundos por jogador. Lance no fim devolve três segundos ao relógio. Quem ficar com vaga disputa as sobras no leilão-relâmpago.</p></div><div><b>Negocie e escale</b><p>Troque jogadores e dinheiro com os outros técnicos. Fora de posição, o jogador rende menos.</p></div><div><b>Dispute o título</b><p>Ritmo, ataque, defesa e substituições mudam durante o jogo. Jogador cansado rende menos.</p></div></section>
+  <section class="band passos"><div><b>Dê o lance</b><p>Se ninguém der lance em 5 segundos, o jogador passa. Cada lance garante 3 segundos para alguém cobrir. Quem ficar com vaga disputa as sobras no leilão-relâmpago, de 3 em 3 segundos.</p></div><div><b>Negocie e escale</b><p>Troque jogadores e dinheiro com os outros técnicos. Fora de posição, o jogador rende menos.</p></div><div><b>Dispute o título</b><p>Ritmo, ataque, defesa e substituições mudam durante o jogo. Jogador cansado rende menos.</p></div></section>
   <section class="band ligas">${Object.entries(LIGAS).map(([k,L])=>`<article class="liga ${k}">
       <h2>${L.nome}</h2><p>${L.desc}</p>
       <div class="rostos">${L.jog.slice(0,6).map(p=>avatar(p,40)).join('')}</div>
@@ -2559,7 +2560,7 @@ function regrasSala(){
   const rods=c.formato==='mm'?Math.ceil(Math.log2(n)):(n%2?n:n-1)+(c.formato==='pcmm'?(n>=4?2:1):0);
   const minCamp=Math.round(rods*(DUR[c.dur]+(INTERVALO[c.dur]*4.6)/1000+13)/60);
   const falta=n*(c.elenco||5)>pool*.92;
-  const resumo=`<p class="mut">${n} times · leilão de ${lotes} jogadores (uns ${Math.ceil(lotes*9/60)} min) · campeonato de uns ${minCamp} min.${por<c.porTec?` Com esse tanto de gente, o leilão cai para ${por} por técnico.`:''}</p>${falta?`<p class="aviso">Não tem jogador para ${n} elencos de ${c.elenco} nessa lista. Troque para Lendas + NBA hoje ou elenco de 5, senão vai sobrar vaga preenchida por reserva.</p>`:''}`;
+  const resumo=`<p class="mut">${n} times · leilão de ${lotes} jogadores (uns ${Math.ceil(lotes*5/60)} min) · campeonato de uns ${minCamp} min.${por<c.porTec?` Com esse tanto de gente, o leilão cai para ${por} por técnico.`:''}</p>${falta?`<p class="aviso">Não tem jogador para ${n} elencos de ${c.elenco} nessa lista. Troque para Lendas + NBA hoje ou elenco de 5, senão vai sobrar vaga preenchida por reserva.</p>`:''}`;
   if(!host) return `<h3>Regras da sala</h3><dl class="regras"><dt>Jogadores</dt><dd>${LIGAS[S.liga].nome}</dd><dt>Elenco</dt><dd>${c.elenco||5} jogadores</dd><dt>Formato</dt><dd>${FORMATO[c.formato]}${c.formato!=='pc'?(c.serie!==false?' · final melhor de 3':' · final em jogo único'):''}</dd><dt>Partidas</dt><dd>${DURN[c.dur]||DURN.normal}</dd><dt>Notas</dt><dd>${c.ovr?'À mostra':'Escondidas'}</dd></dl>${resumo}`;
   const seg=(k,ops,atual)=>`<div class="seg">${ops.map(([v,t,d])=>`<button class="${(atual??c[k])===v?'on':''}" data-a="scfg" data-k="${k}" data-v="${v}"><b>${t}</b>${d?`<small>${d}</small>`:''}</button>`).join('')}</div>`;
   return `<details class="regras" open><summary><h3>Regras da sala</h3><span class="mut">só você muda; todo mundo vê na hora</span></summary>
@@ -2591,7 +2592,7 @@ function telaLeilao(){
   <div class="lgrid">
     <div class="meu">${m?`<div class="th"><b>${esc(m.nome)}</b><span class="din">$${m.$}</span></div><p class="mut">${livres(m)?`$${m.$} para ${livres(m)} vaga${livres(m)===1?'':'s'} · pode apostar tudo`:'Elenco completo'}</p>${quadra(m.el)}${bancoHTML(m.banco,m.bmax)}`:'<p class="mut">Você está assistindo.</p>'}</div>
     <div class="lote ${pausa?'pausa':''}">
-      <div class="relogio"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="trilho"/><circle cx="60" cy="60" r="52" class="anel" id="anel"/></svg><b id="seg">${F?6:10}</b><span>segundos</span></div>
+      <div class="relogio"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="trilho"/><circle cx="60" cy="60" r="52" class="anel" id="anel"/></svg><b id="seg">${F?3:5}</b><span>segundos</span></div>
       <div class="jog">${avatar(p,96)}<span class="ovr">${ovrTxt(p)}<small>OVR</small></span></div>
       <h2 class="jn">${esc(p.nome)}</h2><p class="mut">${esc(TIMES[p.time]?.[0]||'')} · ${altTxt(p.alt)} · ${ARQ_NOME[p.arq]}</p>
       <div class="pos">${p.pos.map(s=>`<span>${POSN[s]}</span>`).join('')}</div>

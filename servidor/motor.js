@@ -291,7 +291,8 @@ let EVO={}, JC={};
 function setEvo(e){ EVO=e||{}; JC={} }
 function ajustarJ(p,d){ const c=v=>Math.max(30,Math.min(99,v+d)); return {...p,ovr:c(p.ovr),at:c(p.at),df:c(p.df),tr:c(p.tr),rb:c(p.rb),ps:c(p.ps),clu:c(p.clu)} }
 function J(id){ if(id==='R') return RESERVA; const d=EVO[id]; if(!JOG[id]) return RESERVA; if(!d) return JOG[id]; return JC[id]||(JC[id]=ajustarJ(JOG[id],d)) }
-const LOTE_MS=10000, EXTRA_MS=3000, PAUSA_LOTE=1900, FLASH_MS=6000, FLASH_EXTRA=2000, MERCADO_MS=90000;
+// sem lance em LOTE_MS o jogador passa; cada lance garante pelo menos EXTRA_MS para alguém cobrir
+const LOTE_MS=5000, EXTRA_MS=3000, PAUSA_LOTE=1200, FLASH_MS=3000, FLASH_EXTRA=1500, PAUSA_FLASH=700, MERCADO_MS=90000;
 const DUR = {rapida:60, normal:150, longa:240};          // segundos reais por jogo (sem intervalos)
 const INTERVALO = {rapida:2500, normal:6000, longa:9000}; // pausa entre quartos (ms)
 const BOTS = ['Popovich','Kerr','Spoelstra','Mazzulla','Daigneault','Riley','Jackson','Auerbach','Carlisle','Malone','Rivers','Nurse'];
@@ -399,7 +400,7 @@ function fecharLote(S,now){
   const L=S.leilao, pid=L.lotes[L.i];
   if(L.lider){ const t=tec(S,L.lider); t.$-=L.preco; encaixar(t,pid); S.vendidos.push(pid); (S.compras=S.compras||[]).push({pid,tec:L.lider,preco:L.preco}) } else if(!L.flash) S.naoVendidos.push(pid);
   L.ult={pid,tec:L.lider,preco:L.lider?L.preco:0}; L.hist.push(L.ult);
-  L.i++; L.pausa=now+PAUSA_LOTE;
+  L.i++; L.pausa=now+(L.flash?PAUSA_FLASH:PAUSA_LOTE);
   if(L.i>=L.lotes.length || S.tecs.every(t=>livres(t)===0)){ L.acabou=true; L.fim=L.pausa; return }
   L.preco=0; L.lider=null; L.passou=[]; L.fim=L.pausa+(L.flash?FLASH_MS:LOTE_MS);
 }
